@@ -1,0 +1,817 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123f2f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%A0%3C/text%3E%3C/svg%3E">
+<title>Gin scorebook</title>
+<meta name="claude:search" content="A Gin Rummy score tracker for two to four players. Pick player profiles, record each hand as a knock, gin, big gin, undercut or draw, sit a player out when needed, and the page scores the hand against every opponent, ends the game at the target and adds box, game and shutout bonuses. Player profiles show wins, streaks, hand stats and head-to-head records, and a history lists every finished game. Looks like a card table: deep green felt with white playing-card score panels.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--felt:#123f2f;--felt2:#0c2f23;--felt3:#1b5340;--line:#2a6650;--ink:#eef4ef;--mut:#a7c2b4;--card:#fbfaf5;--cink:#1b1915;--cmut:#6d685e;--cline:#e4e0d4;--red:#d1343b;--gold:#ecbd4f;--serif:"DM Serif Display",Georgia,serif;--sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--felt2)}
+body{color:var(--ink);font:16px/1.5 var(--sans);overflow-x:clip;background:radial-gradient(120% 900px at 50% 0%,#1a5440 0%,var(--felt) 60%,var(--felt2) 100%) no-repeat var(--felt2)}
+.band{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1040px;margin:0 auto}
+header{padding-block:22px 10px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+h1{font:400 clamp(32px,6vw,46px)/1.05 var(--serif);margin:0;letter-spacing:.2px}
+h1 span{color:var(--red);font-size:.8em;margin-right:6px}
+nav{display:flex;gap:4px;background:var(--felt2);padding:4px;border-radius:999px;border:1px solid var(--line)}
+nav button{all:unset;cursor:pointer;padding:10px 16px;border-radius:999px;font-weight:600;font-size:15px;color:var(--mut);min-height:24px}
+nav button[aria-current=true]{background:var(--card);color:var(--cink)}
+nav button:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+main{padding-block:14px 64px}
+h2{font:400 28px/1.1 var(--serif);margin:0 0 12px}
+h3{font-size:13px;font-weight:600;color:var(--mut);margin:0 0 8px;letter-spacing:.2px}
+.panel{background:rgba(6,30,22,.55);border:1px solid var(--line);border-radius:16px;padding:18px}
+.stack-y>*+*{margin-top:16px}
+.note{font-size:14px;color:var(--mut)}
+.msg{background:#3b1517;border:1px solid #7d2a2f;color:#ffd9d9;border-radius:10px;padding:10px 12px;font-size:14px;margin:0}
+button{font:inherit}
+.btn{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:10px 18px;font-weight:600;font-size:15px;background:var(--card);color:var(--cink)}
+.btn.red{background:var(--red);color:#fff}
+.btn.gold{background:var(--gold);color:#2a1f05}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{cursor:pointer;border:1px solid var(--line);background:var(--felt2);color:var(--ink);border-radius:999px;min-height:44px;padding:8px 16px;font-weight:600;font-size:15px}
+.chip[aria-pressed=true]{background:var(--card);color:var(--cink);border-color:var(--card)}
+.chip .st{margin-right:6px}
+.chip .st.r{color:var(--red)}
+label{display:block;font-size:13px;font-weight:600;color:var(--mut);margin-bottom:6px}
+input,select{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--felt2);color:var(--ink)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+/* score cards */
+.tablefelt{display:grid;gap:clamp(10px,3vw,24px)}
+.pcard{position:relative;background:var(--card);color:var(--cink);border-radius:18px;padding:clamp(16px,3.5vw,28px);box-shadow:0 14px 30px rgba(0,0,0,.35),0 2px 0 rgba(255,255,255,.6) inset;min-height:220px;display:flex;flex-direction:column}
+.pcard .suit{position:absolute;font-size:22px;line-height:1}
+.pcard .tl{top:12px;left:14px}.pcard .br{bottom:12px;right:14px;transform:rotate(180deg)}
+.pcard .who{display:flex;align-items:center;gap:10px;margin:14px 0 2px;font-weight:700;font-size:clamp(16px,2.6vw,20px);overflow-wrap:anywhere}
+.pcard .big{font:400 clamp(56px,11vw,92px)/1 var(--serif);margin-top:8px}
+.pcard .sub{font-size:14px;color:var(--cmut)}
+.pcard.out{opacity:.72}
+.pcard .badge{position:absolute;top:12px;right:12px;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--gold);color:#2a1f05}
+.pcard .badge.r{background:var(--red);color:#fff}
+.bar{height:8px;background:var(--cline);border-radius:99px;margin-top:auto;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px}
+.av{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:14px;box-shadow:0 0 0 2px rgba(255,255,255,.7)}
+.av.lg{width:64px;height:64px;font-size:24px}
+.preview{font-weight:600;font-size:17px;min-height:26px}
+.preview .bad{color:#ffb4b4;font-weight:500;font-size:15px}
+.preview b{color:var(--gold)}
+/* tables */
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:12px;color:var(--mut);font-weight:600;padding:8px 8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid rgba(42,102,80,.5);vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--felt3);color:var(--ink);margin-left:4px;white-space:nowrap}
+.tag.g{background:var(--gold);color:#2a1f05}.tag.r{background:var(--red);color:#fff}
+/* players */
+.plist{display:grid;gap:8px}
+.prow{all:unset;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);color:var(--cink);border-radius:14px;padding:12px 14px}
+.prow:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.prow .nm{font-weight:700;overflow-wrap:anywhere}
+.prow .rk{font:400 22px/1 var(--serif);color:var(--cmut);width:28px;text-align:center}
+.prow .wl{font-size:14px;color:var(--cmut);text-align:right;white-space:nowrap}
+.prow .wl b{color:var(--cink);font-size:18px}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw button{width:36px;height:36px;border-radius:50%;border:3px solid transparent;cursor:pointer;padding:0}
+.sw button[aria-pressed=true]{border-color:var(--ink)}
+.tile{background:var(--card);color:var(--cink);border-radius:14px;padding:14px}
+.tile .k{font-size:13px;color:var(--cmut);font-weight:600}
+.tile .v{font:400 34px/1.1 var(--serif);margin-top:2px}
+.tile .s{font-size:13px;color:var(--cmut)}
+.hbars{display:grid;gap:8px}
+.hb{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2.5em;gap:10px;align-items:center;font-size:14px}
+.hb .t{height:14px;background:var(--felt2);border-radius:99px;overflow:hidden}
+.hb .t i{display:block;height:100%;background:var(--gold);border-radius:99px}
+.form{display:flex;gap:4px;flex-wrap:wrap}
+.form span{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;font-size:12px;font-weight:700}
+.form .W{background:var(--gold);color:#2a1f05}.form .L{background:var(--felt3);color:var(--mut)}
+.prow .form .L{background:var(--cline);color:var(--cmut)}
+.confirm{background:#2b1214;border:1px solid #7d2a2f;border-radius:12px;padding:12px;margin-top:10px}
+.gitem{background:rgba(6,30,22,.55);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ghead{all:unset;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:14px;width:100%;box-sizing:border-box;align-items:center}
+.ghead:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.ghead .vs{font-weight:600;overflow-wrap:anywhere}
+.ghead .sc{font:400 22px/1 var(--serif);white-space:nowrap}
+.gbody{padding:0 14px 14px}
+.empty{text-align:center;padding:36px 18px}
+.empty .cards{font-size:44px;letter-spacing:6px;margin-bottom:8px}
+.empty .cards .r{color:var(--red)}
+details summary{cursor:pointer;font-weight:600;color:var(--mut);min-height:32px;display:flex;align-items:center}
+@media(max-width:600px){
+  .grid2{grid-template-columns:minmax(0,1fr)}.pcard{min-height:180px}table{font-size:14px}.hb{grid-template-columns:6.5em minmax(0,1fr) 2.2em}
+  .many .pcard{min-height:150px;padding:12px 10px;border-radius:14px}
+  .many .pcard .suit{font-size:15px;top:8px;left:9px}.many .pcard .br{display:none}
+  .many .pcard .who{flex-direction:column;align-items:flex-start;gap:4px;font-size:14px;margin-top:18px}
+  .many .av{width:28px;height:28px;font-size:12px}
+  .many .pcard .big{font-size:40px}.many .pcard .sub{font-size:12px;line-height:1.35}
+  .many .pcard .badge{top:7px;right:7px;font-size:10px;padding:2px 6px}
+}
+.dtag{font-size:11px;font-weight:700;background:var(--cink);color:var(--card);border-radius:99px;padding:2px 8px;white-space:nowrap}
+.deal{display:flex;align-items:center;gap:10px;font-size:16px;flex:1 1 200px}
+.race svg{width:100%;height:150px;display:block;background:var(--felt2);border-radius:10px;margin-top:8px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.strip{display:flex;align-items:flex-end;gap:4px;height:120px;background:var(--felt2);border-radius:10px;padding:8px}
+.strip span{flex:1;background:var(--felt3);border-radius:4px 4px 0 0}
+.strip span.w{background:var(--gold)}
+.facts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.facts li{background:var(--card);color:var(--cink);border-radius:12px;padding:12px 14px 12px 40px;position:relative;font-size:15px;line-height:1.45}
+.facts li::before{content:attr(data-s);position:absolute;left:14px;top:11px;font-size:18px;color:var(--cink)}
+.facts li.r::before{color:var(--red)}
+.facts b{font-weight:700}
+.tile .v{overflow-wrap:anywhere}
+@media(max-width:600px){.facts{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.bar i,.hb .t i{transition:width .4s ease}}
+</style>
+<style>body{margin:0}html{-webkit-text-size-adjust:100%}</style>
+</head>
+<body>
+<header class="band"><div class="wrap top">
+<h1><span>♠</span>Gin scorebook</h1>
+<nav aria-label="Sections">
+<button id="tab-play" data-act="tab" data-v="play">Play</button>
+<button id="tab-players" data-act="tab" data-v="players">Players</button>
+<button id="tab-history" data-act="tab" data-v="history">History</button>
+</nav>
+</div></header>
+<main class="band"><div class="wrap" id="app"><div class="panel empty"><div class="cards">♠ <span class="r">♥</span> ♣ <span class="r">♦</span></div><p class="note">Shuffling the deck…</p></div></div></main>
+
+<script>
+{
+/* ---------- pure scoring (no DOM) ---------- */
+const RULES={target:100,gin:25,big:31,under:25,box:25,game:100,shutout:true};
+const isInt=v=>/^\d+$/.test(String(v??'').trim());
+/* hand: {in:[ids], by:id|null, type, kd, od:{id:n}, pts:{id:n}, undercut:[ids]} */
+function calcHand(inIds,by,type,kd,od,r){
+  if(!Array.isArray(inIds)||inIds.length<2)return{ok:false,err:'At least two players must be in the hand.'};
+  if(by==='draw')return{ok:true,hand:{in:[...inIds],by:null,type:'draw',kd:null,od:{},pts:{},undercut:[]}};
+  if(!by||!inIds.includes(by))return{ok:false,err:'Pick who went down.'};
+  if(!['knock','gin','biggin'].includes(type))return{ok:false,err:'Pick how they went down.'};
+  const opps=inIds.filter(x=>x!==by);
+  let k=0;
+  if(type==='knock'){
+    if(!isInt(kd))return{ok:false,err:'Enter the knocker’s deadwood.'};
+    k=+kd;
+    if(k===0)return{ok:false,err:'Zero deadwood is gin — choose Gin instead.'};
+    if(k>10)return{ok:false,err:'You can only knock with 10 or less deadwood.'};
+  }
+  const o={},pts={},under=[];
+  for(const id of opps){
+    const v=od&&od[id];
+    if(!isInt(v))return{ok:false,err:'Enter every opponent’s deadwood.',missing:id};
+    if(+v>100)return{ok:false,err:'Deadwood can’t be more than 100.'};
+    o[id]=+v;
+  }
+  const add=(id,n)=>{pts[id]=(pts[id]||0)+n};
+  if(type!=='knock')add(by,type==='gin'?r.gin:r.big);
+  for(const id of opps){
+    if(type==='knock'){
+      if(k<o[id])add(by,o[id]-k);
+      else{add(id,r.under+(k-o[id]));under.push(id)}
+    }else add(by,o[id]);
+  }
+  return{ok:true,hand:{in:[...inIds],by,type,kd:k,od:o,pts,undercut:under}};
+}
+function totals(g){
+  const pts={},won={},run=[];
+  for(const id of g.players){pts[id]=0;won[id]=0}
+  for(const h of g.hands||[]){
+    for(const id of g.players){const p=(h.pts&&h.pts[id])||0;if(p>0){pts[id]+=p;won[id]++}}
+    run.push({...pts});
+  }
+  return{pts,won,run};
+}
+function result(g){
+  const t=totals(g),r=g.rules;
+  const over=g.players.filter(id=>t.pts[id]>=r.target);
+  if(!over.length)return null;
+  const last=(g.hands||[])[g.hands.length-1]||{};
+  over.sort((x,y)=>t.pts[y]-t.pts[x]||(y===last.by)-(x===last.by)||g.players.indexOf(x)-g.players.indexOf(y));
+  const w=over[0],fin={},bd={};
+  for(const id of g.players){const box=t.won[id]*r.box,gb=id===w?r.game:0;bd[id]={hand:t.pts[id],boxes:t.won[id],box,game:gb,shut:false};fin[id]=t.pts[id]+box+gb}
+  const others=g.players.filter(id=>id!==w);
+  const shut=!!r.shutout&&others.every(id=>t.won[id]===0);
+  if(shut){fin[w]*=2;bd[w].shut=true}
+  const order=[w,...others.sort((x,y)=>fin[y]-fin[x]||g.players.indexOf(x)-g.players.indexOf(y))];
+  return{winner:w,final:fin,order,margin:fin[w]-Math.max(...others.map(id=>fin[id])),shutout:shut,bd};
+}
+/* convert games saved by the 2-player version */
+function norm(g){
+  if(Array.isArray(g.players))return g;
+  const ids={a:g.a,b:g.b},n={...g,players:[g.a,g.b]};delete n.a;delete n.b;
+  n.hands=(g.hands||[]).map(h=>{
+    if(h.type==='draw'||!h.by)return{in:[g.a,g.b],by:null,type:'draw',kd:null,od:{},pts:{},undercut:[],at:h.at};
+    const by=ids[h.by],opp=ids[h.by==='a'?'b':'a'],win=ids[h.winner];
+    return{in:[g.a,g.b],by,type:h.type,kd:h.kd||0,od:{[opp]:h.od},pts:{[win]:h.pts},undercut:h.undercut?[opp]:[],at:h.at};
+  });
+  if(n.status==='done'){const r=result(n);if(r)n.result=r;else{n.status='active';delete n.result}}
+  return n;
+}
+function playerStats(pid,games){
+  const gs=games.filter(g=>g.status==='done'&&g.result&&g.players.includes(pid)).sort((x,y)=>(x.ended||0)-(y.ended||0));
+  const s={games:0,wins:0,losses:0,places:[0,0,0,0],placeSum:0,cur:0,bestStreak:0,worstStreak:0,
+    pts:0,bestScore:null,worstScore:null,handPtsGames:0,handsInGames:0,shortWin:null,longGame:null,
+    marginSum:0,bestMargin:0,closeWin:null,bigLoss:null,closeLoss:null,closeW:0,closeL:0,
+    shutGiven:0,shutTaken:0,timeMs:0,timed:0,fastGame:null,comeback:0,comebackGame:null,wire:0,
+    duoG:0,duoW:0,multiG:0,multiW:0,
+    hands:0,handWins:0,handPts:0,bigHand:null,sat:0,draws:0,dealt:0,dealtWins:0,
+    down:0,knocks:0,knockTries:0,kdSum:0,lowKnock:null,gins:0,bigs:0,underMade:0,underTaken:0,underPts:0,
+    caught:0,caughtSum:0,caughtMax:0,conceded:0,ginnedOn:0,
+    h2h:{},form:[],days:[0,0,0,0,0,0,0],dayW:[0,0,0,0,0,0,0],night:0,morning:0,scores:[]};
+  for(const g of gs){
+    const res=g.result,order=res.order,place=order.indexOf(pid),win=place===0,n=g.players.length,hs=g.hands||[];
+    const fin=res.final[pid]||0;
+    s.games++;s.places[Math.min(place,3)]++;s.placeSum+=place+1;s.pts+=fin;
+    s.handPtsGames+=(res.bd&&res.bd[pid]?res.bd[pid].hand:0);
+    if(!s.bestScore||fin>s.bestScore.v)s.bestScore={v:fin,g};
+    if(!s.worstScore||fin<s.worstScore.v)s.worstScore={v:fin,g};
+    s.scores.push({v:fin,win,g});
+    s.handsInGames+=hs.length;
+    if(!s.longGame||hs.length>s.longGame.v)s.longGame={v:hs.length,g};
+    if(n===2){s.duoG++;if(win)s.duoW++}else{s.multiG++;if(win)s.multiW++}
+    if(win){
+      s.wins++;const m=res.margin;s.marginSum+=m;
+      if(m>s.bestMargin)s.bestMargin=m;
+      if(!s.closeWin||m<s.closeWin.v)s.closeWin={v:m,g};
+      if(m<=25)s.closeW++;
+      if(!s.shortWin||hs.length<s.shortWin.v)s.shortWin={v:hs.length,g};
+      if(res.shutout)s.shutGiven++;
+      s.cur=s.cur>0?s.cur+1:1;s.bestStreak=Math.max(s.bestStreak,s.cur);
+    }else{
+      s.losses++;const lm=(res.final[res.winner]||0)-fin;
+      if(!s.bigLoss||lm>s.bigLoss.v)s.bigLoss={v:lm,g};
+      if(!s.closeLoss||lm<s.closeLoss.v)s.closeLoss={v:lm,g};
+      if(lm<=25)s.closeL++;
+      if(res.shutout)s.shutTaken++;
+      s.cur=s.cur<0?s.cur-1:-1;s.worstStreak=Math.max(s.worstStreak,-s.cur);
+    }
+    s.form.push(win?'W':'L');
+    if(g.started&&g.ended&&g.ended>g.started&&g.ended-g.started<12*3600e3){
+      const d=g.ended-g.started;s.timeMs+=d;s.timed++;
+      if(win&&(!s.fastGame||d<s.fastGame.v))s.fastGame={v:d,g};
+    }
+    if(g.ended){const dt=new Date(g.ended),dy=dt.getDay(),hr=dt.getHours();s.days[dy]++;if(win)s.dayW[dy]++;if(hr>=21||hr<4)s.night++;if(hr>=5&&hr<12)s.morning++}
+    /* comebacks and wire-to-wire */
+    const t=totals(g);let maxDef=0,trailed=false;
+    for(const r of t.run){const lead=Math.max(...g.players.filter(x=>x!==pid).map(x=>r[x]));const def=lead-r[pid];if(def>0)trailed=true;if(def>maxDef)maxDef=def}
+    if(win&&maxDef>s.comeback){s.comeback=maxDef;s.comebackGame=g}
+    if(win&&!trailed&&hs.length>=2)s.wire++;
+    /* hands */
+    for(const h of hs){
+      if(!(h.in||g.players).includes(pid)){s.sat++;continue}
+      s.hands++;
+      const isDeal=h.dealer===pid;if(isDeal)s.dealt++;
+      if(h.type==='draw'){s.draws++;continue}
+      const p=(h.pts&&h.pts[pid])||0,uc=h.undercut||[];
+      if(isDeal&&p>0)s.dealtWins++;
+      if(p>0){s.handWins++;s.handPts+=p;if(!s.bigHand||p>s.bigHand.v)s.bigHand={v:p,h,g}}
+      if(uc.includes(pid)){s.underMade++;s.underPts+=p}
+      if(h.by===pid){
+        s.down++;
+        if(h.type==='knock'){s.knockTries++;s.kdSum+=h.kd;if(s.lowKnock==null||h.kd<s.lowKnock)s.lowKnock=h.kd;if(p>0)s.knocks++;if(uc.length)s.underTaken++}
+        else if(h.type==='gin')s.gins++;else if(h.type==='biggin')s.bigs++;
+      }else{
+        const d=h.od?h.od[pid]:undefined;
+        if(typeof d==='number'){s.caught++;s.caughtSum+=d;if(d>s.caughtMax)s.caughtMax=d;
+          if(h.type==='knock'){if(!uc.includes(pid))s.conceded+=Math.max(0,d-h.kd)}else{s.conceded+=d;s.ginnedOn++}}
+      }
+    }
+    for(const o of g.players){if(o===pid)continue;const hh=s.h2h[o]||(s.h2h[o]={w:0,l:0});if(place<order.indexOf(o))hh.w++;else hh.l++}
+  }
+  const r1=(a,b)=>b?Math.round(a/b*10)/10:0;
+  s.winPct=s.games?Math.round(s.wins/s.games*100):0;
+  s.avgMargin=s.wins?Math.round(s.marginSum/s.wins):0;
+  s.avgScore=s.games?Math.round(s.pts/s.games):0;
+  s.avgPlace=s.games?(s.placeSum/s.games).toFixed(1):'—';
+  s.avgHands=r1(s.handsInGames,s.games);
+  s.avgHandPtsGame=s.games?Math.round(s.handPtsGames/s.games):0;
+  s.ptsPerHand=r1(s.handPts,s.hands);
+  s.avgScoring=r1(s.handPts,s.handWins);
+  s.handWinPct=s.hands?Math.round(s.handWins/s.hands*100):0;
+  s.knockPct=s.knockTries?Math.round(s.knocks/s.knockTries*100):0;
+  s.avgKd=r1(s.kdSum,s.knockTries);
+  s.avgCaught=r1(s.caughtSum,s.caught);
+  s.downPct=s.hands?Math.round(s.down/s.hands*100):0;
+  s.avgMin=s.timed?Math.round(s.timeMs/s.timed/60000):0;
+  return s;
+}
+/*END PURE*/
+
+const COLORS=['#d1343b','#2f6fd6','#c99a2e','#8e5bd6','#1f9d74','#e8742c','#d24f9a','#4a5560'];
+const SUITS=['♠','♥','♣','♦'];
+const blankHand=()=>({in:null,by:'',type:'knock',kd:'',od:{},dealer:''});
+function nextDealer(g){const ps=g.players,n=ps.length,hs=g.hands||[],last=hs[hs.length-1];
+  if(last&&last.dealer&&ps.includes(last.dealer))return ps[(ps.indexOf(last.dealer)+1)%n];
+  const st=Math.max(0,ps.indexOf(g.firstDealer));return ps[(st+hs.length)%n]}
+const curDealer=g=>S.hand.dealer&&g.players.includes(S.hand.dealer)?S.hand.dealer:nextDealer(g);
+const S={tab:'play',players:{},games:{},mode:'loading',slow:false,err:'',msg:'',
+  ng:{sel:[],rules:{...RULES},showRules:false},
+  hand:blankHand(),tgtEdit:null,np:{name:'',color:0},profile:'',pe:null,confirm:'',hf:'',open:'',busy:false,qa:''};
+try{const saved=JSON.parse(localStorage.getItem('gin-rules')||'null');if(saved&&typeof saved==='object')S.ng.rules={...RULES,...saved}}catch(e){}
+try{const t=location.hash.slice(1);if(['play','players','history'].includes(t))S.tab=t}catch(e){}
+
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const P=id=>S.players[id];
+const pname=id=>P(id)?.name||'Removed player';
+const pcolor=id=>P(id)?.color||'#4a5560';
+const initials=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'?';
+const av=(id,lg)=>`<span class="av${lg?' lg':''}" style="background:${esc(pcolor(id))}">${esc(initials(pname(id)))}</span>`;
+const fmtDate=t=>t?new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'';
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const gamesArr=()=>Object.values(S.games);
+const playersArr=()=>Object.values(S.players).sort((x,y)=>String(x.name).localeCompare(String(y.name)));
+const activeGame=()=>gamesArr().filter(g=>g.status==='active').sort((x,y)=>(y.started||0)-(x.started||0))[0];
+const doneGames=()=>gamesArr().filter(g=>g.status==='done'&&g.result).sort((x,y)=>(y.ended||0)-(x.ended||0));
+const plain=o=>JSON.parse(JSON.stringify(o));
+const names=ids=>ids.map(id=>esc(pname(id)));
+const list=a=>a.length<3?a.join(' and '):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+const handIn=g=>{const i=(S.hand.in||g.players).filter(id=>g.players.includes(id));return i.length>=2?i:[...g.players]};
+
+/* ---------- storage ---------- */
+let pCol=null,gCol=null;
+const LS='gin-scorebook-v1';
+function loadLocal(){try{localStorage.setItem(LS+'-t','1');localStorage.removeItem(LS+'-t');const d=JSON.parse(localStorage.getItem(LS)||'{}');
+  S.players={};S.games={};for(const[k,v]of Object.entries(d.players||{}))S.players[k]={...v,id:k};for(const[k,v]of Object.entries(d.games||{})){try{S.games[k]={...norm(v),id:k}}catch(e){}}return true}catch(e){return false}}
+function saveLocal(){if(S.mode!=='local')return;try{localStorage.setItem(LS,JSON.stringify({players:S.players,games:S.games}))}catch(e){S.msg='Couldn’t save on this device: storage may be full or blocked.'}}
+function backupPanel(){if(S.mode!=='local'&&S.mode!=='memory')return'';
+  return`<section class="panel stack-y"><h2>Backup</h2><p class="note">Scores are saved in this browser on this device. Export a backup to keep them safe or to move them to another phone, then import it there.</p><div class="row"><button class="btn ghost sm" data-act="export">Export backup</button><label class="btn ghost sm" for="imp" style="margin:0;display:inline-flex;align-items:center;color:var(--ink)">Import backup</label><input id="imp" type="file" accept="application/json,.json" style="position:absolute;width:1px;height:1px;opacity:0"></div></section>`}
+async function write(kind,id,data){
+  if(S.mode==='db'){const col=kind==='p'?pCol:gCol;await(data?col.doc(id).set(data):col.doc(id).delete())}
+  else{const m=kind==='p'?S.players:S.games;if(data)m[id]={...plain(data),id};else delete m[id];saveLocal();render()}
+}
+async function act(fn){
+  if(S.busy)return;S.busy=true;S.msg='';
+  try{await fn()}catch(e){S.msg='Couldn’t save that: '+(e&&e.message?e.message:'unknown error')+'. Try again.'}
+  S.busy=false;render();
+}
+async function initDb(){
+  const timer=setTimeout(()=>{if(S.mode==='loading'){S.slow=true;render()}},10000);
+  let db=null;try{db=await window.claude?.use?.('db')}catch(e){db=null}
+  if(!db){clearTimeout(timer);S.mode=loadLocal()?'local':'memory';render();return}
+  pCol=db.collection('players');gCol=db.collection('games');
+  let gotP=false,gotG=false;
+  const ready=()=>{if(gotP&&gotG&&S.mode==='loading'){clearTimeout(timer);S.mode='db';S.slow=false}render()};
+  const fail=e=>{clearTimeout(timer);S.err='Couldn’t load saved games ('+(e&&e.message?e.message:'connection problem')+'). Reopen the page to try again.';if(S.mode==='loading')S.mode='error';render()};
+  pCol.limit(1000).onSnapshot(snap=>{const m={};for(const d of snap.docs){const v=d.data();if(v)m[d.id]={...plain(v),id:d.id}}S.players=m;gotP=true;ready()},fail);
+  gCol.limit(1000).onSnapshot(snap=>{const m={};for(const d of snap.docs){const v=d.data();if(v){try{m[d.id]={...norm(plain(v)),id:d.id}}catch(x){}}}S.games=m;gotG=true;ready()},fail);
+}
+
+/* ---------- views ---------- */
+function tagFor(h){
+  if(h.type==='draw')return'<span class="tag">Draw</span>';
+  let t=h.type==='gin'?'<span class="tag g">Gin</span>':h.type==='biggin'?'<span class="tag g">Big gin</span>':'<span class="tag">Knock</span>';
+  if((h.undercut||[]).length)t+='<span class="tag r">Undercut</span>';
+  return t;
+}
+function handText(g,h){
+  const out=g.players.filter(id=>!(h.in||g.players).includes(id));
+  const sat=out.length?` · ${list(names(out))} sat out`:'';
+  const dd=h.dealer?` <span class="note">· ${esc(pname(h.dealer))} dealt</span>`:'';
+  if(h.type==='draw')return'No one went down'+sat+dd;
+  const dw=Object.keys(h.od||{}).map(id=>`${esc(pname(id))} ${h.od[id]}`).join(', ');
+  const how=h.type==='knock'?`knocked on ${h.kd}`:h.type==='gin'?'went gin':'went big gin';
+  return`${esc(pname(h.by))} ${how} <span class="note">(${dw})</span>${sat}${dd}`;
+}
+function handLog(g){
+  const hs=g.hands||[];if(!hs.length)return'<p class="note">No hands yet.</p>';
+  const t=totals(g);
+  const rows=hs.map((h,i)=>{const r=t.run[i];
+    const cells=g.players.map(id=>{const p=(h.pts&&h.pts[id])||0;const inH=(h.in||g.players).includes(id);return`<td class="n">${p?'+'+p:inH?'':'<span class="note">out</span>'}<div class="note">${r[id]}</div></td>`}).join('');
+    return`<tr><td>${i+1}</td><td>${handText(g,h)} ${tagFor(h)}</td>${cells}</tr>`}).reverse().join('');
+  return`<div class="tw"><table><thead><tr><th>#</th><th>Hand</th>${g.players.map(id=>`<th class="n">${esc(pname(id))}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function breakdown(g){
+  const res=g.result;if(!res)return'';const r=g.rules,ps=g.players;
+  const row=(k,f)=>`<tr><td>${k}</td>${ps.map(id=>`<td class="n">${f(res.bd[id],id)}</td>`).join('')}</tr>`;
+  return`<div class="tw"><table><thead><tr><th>Final score</th>${ps.map(id=>`<th class="n">${esc(pname(id))}</th>`).join('')}</tr></thead><tbody>
+  ${row('Hand points',b=>b.hand)}
+  ${row(`Box bonus (${r.box} per hand won)`,b=>`${b.box}<div class="note">${b.boxes} hand${b.boxes===1?'':'s'}</div>`)}
+  ${row('Game bonus',b=>b.game||'—')}
+  ${res.shutout?row('Shutout, doubled',b=>b.shut?'×2':'—'):''}
+  ${row('<b>Total</b>',(b,id)=>`<b>${res.final[id]}</b>`)}
+  ${ps.length>2?row('Finish',(b,id)=>ord(res.order.indexOf(id)+1)):''}
+  </tbody></table></div><p class="note">${esc(pname(res.winner))} wins by ${res.margin}${ps.length>2?' over second place':''}${res.shutout?' — a shutout':''}.</p>`;
+}
+const ord=n=>n+(n===1?'st':n===2?'nd':n===3?'rd':'th');
+function scoreCards(g){
+  const t=totals(g),r=g.rules,res=g.result,n=g.players.length;
+  const top=Math.max(...g.players.map(id=>t.pts[id]));
+  const leaders=g.players.filter(id=>t.pts[id]===top&&top>0);
+  const inH=res?g.players:handIn(g),dl=res?'':curDealer(g);
+  const cards=g.players.map((id,i)=>{
+    const pts=t.pts[id],red=i%2===1,suit=SUITS[i%4],col=red?'var(--red)':'var(--cink)';
+    const badge=res?(res.winner===id?'<span class="badge r">Winner</span>':''):(leaders.length===1&&leaders[0]===id?'<span class="badge">Leading</span>':'');
+    const pct=Math.min(100,Math.round(pts/r.target*100));
+    const out=!res&&!inH.includes(id);
+    return`<div class="pcard${out?' out':''}"><span class="suit tl" style="color:${col}">${suit}</span><span class="suit br" style="color:${col}">${suit}</span>${badge}
+    <div class="who">${av(id)}<span>${esc(pname(id))}</span>${id===dl?'<span class="dtag">Dealing</span>':''}</div>
+    <div class="big">${res?res.final[id]:pts}</div>
+    <div class="sub">${res?`${pts} in hands · ${t.won[id]} won`:out?'Sitting out this hand':`${t.won[id]} won · ${Math.max(0,r.target-pts)} to go`}</div>
+    <div class="bar" style="margin-top:14px"><i style="width:${pct}%;background:${esc(pcolor(id))}"></i></div></div>`}).join('');
+  const cols=n<=3?n:2;
+  return`<div class="tablefelt${n>2?' many':''}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${cards}</div>`;
+}
+function handForm(g){
+  const h=S.hand,inH=handIn(g),many=g.players.length>2;
+  const ch=(f,v,txt)=>`<button class="chip" data-act="hf" data-f="${f}" data-v="${esc(v)}" aria-pressed="${h[f]===v}">${txt}</button>`;
+  let body='';
+  if(h.by&&h.by!=='draw'){
+    const opps=inH.filter(id=>id!==h.by);
+    const inputs=opps.map(id=>{const i=g.players.indexOf(id);return`<div><label for="hand-od-${i}">${esc(pname(id))}’s deadwood${h.type==='knock'?' after lay-offs':''}</label><input id="hand-od-${i}" data-in="od" data-p="${esc(id)}" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(h.od[id]??'')}"></div>`}).join('');
+    body=`<div><h3>How?</h3><div class="chips">${ch('type','knock','Knock')}${ch('type','gin','Gin')}${ch('type','biggin','Big gin')}</div></div>
+    <div class="grid2">${h.type==='knock'?`<div><label for="hand-kd">${esc(pname(h.by))}’s deadwood</label><input id="hand-kd" data-in="kd" inputmode="numeric" autocomplete="off" placeholder="1–10" value="${esc(h.kd)}"></div>`:''}${inputs}</div>`;
+  }
+  const seat=id=>{const i=g.players.indexOf(id);return`<span class="st${i%2?' r':''}">${SUITS[i%4]}</span>`};
+  const dl=curDealer(g);
+  const dealRow=`<div><div class="row"><span class="deal">${av(dl)}<span><b>${esc(pname(dl))}</b> deals this hand</span></span><button class="btn ghost sm" data-act="dealpick" aria-expanded="${!!S.dealPick}">${S.dealPick?'Done':'Change dealer'}</button></div>${S.dealPick?`<div class="chips" style="margin-top:10px">${g.players.map(id=>`<button class="chip" data-act="dealer" data-v="${esc(id)}" aria-pressed="${dl===id}">${seat(id)}${esc(pname(id))}</button>`).join('')}</div><p class="note" style="margin:6px 0 0">The deal passes to the next seat after every hand.</p>`:''}</div>`;
+  return`<section class="panel stack-y" aria-label="Record a hand"><h2>Hand ${(g.hands||[]).length+1}</h2>${dealRow}
+  ${many?`<div><h3>Who’s playing this hand? Tap to sit someone out.</h3><div class="chips">${g.players.map(id=>`<button class="chip" data-act="toggleIn" data-v="${esc(id)}" aria-pressed="${inH.includes(id)}">${seat(id)}${esc(pname(id))}</button>`).join('')}</div></div>`:''}
+  <div><h3>Who went down?</h3><div class="chips">${inH.map(id=>ch('by',id,seat(id)+esc(pname(id)))).join('')}${ch('by','draw','No one — draw')}</div></div>
+  ${body}
+  <div id="preview" class="preview" aria-live="polite"></div>
+  <div class="row"><button class="btn gold" id="rec" data-act="record">Record hand</button>${(g.hands||[]).length?'<button class="btn ghost sm" data-act="undo">Undo last hand</button>':''}</div>
+  </section>`;
+}
+function previewInfo(g){
+  const h=S.hand;
+  if(!h.by)return{html:'<span class="note">Choose who went down to start scoring.</span>',ok:false};
+  const c=calcHand(handIn(g),h.by,h.type,h.kd,h.od,g.rules);
+  if(!c.ok)return{html:`<span class="bad">${esc(c.err)}</span>`,ok:false};
+  const x=c.hand;
+  if(x.type==='draw')return{html:'Draw — no points, deal again.',ok:true};
+  const r=g.rules,parts=[];
+  for(const id of x.in){if(id===x.by)continue;
+    const d=x.od[id];
+    if(x.type==='knock'){
+      if(x.undercut.includes(id))parts.push(`${esc(pname(id))} undercuts: <b>+${r.under+(x.kd-d)}</b> (${r.under} bonus + ${x.kd-d})`);
+      else parts.push(`${esc(pname(x.by))} <b>+${d-x.kd}</b> from ${esc(pname(id))}`);
+    }else parts.push(`${esc(pname(x.by))} <b>+${d}</b> from ${esc(pname(id))}’s deadwood`);
+  }
+  if(x.type!=='knock')parts.push(`${esc(pname(x.by))} <b>+${x.type==='gin'?r.gin:r.big}</b> ${x.type==='gin'?'gin':'big gin'} bonus`);
+  let tot='';
+  if(Object.keys(x.pts).length>1||parts.length>1){const sc=Object.keys(x.pts).map(id=>`${esc(pname(id))} ${x.pts[id]}`).join(' · ');tot=`<div class="note" style="margin-top:4px">This hand: ${sc}</div>`}
+  return{html:parts.join('<br>')+tot,ok:true};
+}
+function updatePreview(){
+  const g=activeGame();const el=$('preview'),b=$('rec');if(!g||!el||!b)return;
+  const p=previewInfo(g);el.innerHTML=p.html;b.disabled=!p.ok||S.busy;
+}
+function viewPlay(){
+  const g=activeGame();
+  if(g)return`<div class="stack-y">${scoreCards(g)}${S.tgtEdit!=null?`<div class="row"><label for="tgt-edit" style="margin:0">Play to</label><input id="tgt-edit" data-in="tgt" inputmode="numeric" value="${esc(S.tgtEdit)}" style="width:110px"><button class="btn gold sm" data-act="tgtsave">Save</button><button class="btn ghost sm" data-act="tgtcancel">Cancel</button></div>`:`<div class="row"><span class="note">First to ${g.rules.target} · started ${fmtDate(g.started)}</span><button class="btn ghost sm" data-act="tgtedit">Change target</button></div>`}${handForm(g)}
+    <section class="panel stack-y"><h2>Hands</h2>${raceChart(g)}${handLog(g)}</section>
+    <div>${S.confirm==='discard'?`<div class="confirm"><p style="margin:0 0 10px">Discard this game? Its hands won’t count toward anyone’s stats.</p><div class="row"><button class="btn red sm" data-act="discard">Discard game</button><button class="btn ghost sm" data-act="cancel">Keep playing</button></div></div>`:'<button class="btn ghost sm" data-act="ask" data-v="discard">Discard this game</button>'}</div></div>`;
+  const last=doneGames()[0];
+  const ps=playersArr();
+  let lastHtml='';
+  if(last&&(Date.now()-(last.ended||0))<6*3600e3){
+    lastHtml=`<section class="stack-y">${scoreCards(last)}<div class="panel stack-y"><h2>${esc(pname(last.result.winner))} wins</h2>${breakdown(last)}${raceChart(last)}
+    <div class="row">${last.players.every(id=>P(id))?`<button class="btn gold" data-act="rematch" data-v="${esc(last.id)}">Rematch</button>`:''}<button class="btn ghost sm" data-act="reopen" data-v="${esc(last.id)}">Undo final hand</button></div></div></section>`;
+  }
+  if(ps.length<2){
+    return`<div class="stack-y">${lastHtml}<section class="panel empty"><div class="cards">♠ <span class="r">♥</span> ♣ <span class="r">♦</span></div><h2>Who’s at the table?</h2><p class="note">Add everyone who’s playing — at least two — to deal the first game.</p>
+    <form id="qa-form" class="row" style="max-width:420px;margin:14px auto 0"><input id="qa-name" data-in="qa" placeholder="Player name" maxlength="40" value="${esc(S.qa)}" style="flex:1 1 180px"><button class="btn gold" type="submit">Add player</button></form>
+    ${ps.length?`<p class="note" style="margin-top:12px">Already here: ${esc(ps[0].name)}</p>`:''}</section></div>`;
+  }
+  const n=S.ng,r=n.rules;
+  n.sel=n.sel.filter(id=>P(id));
+  const chips=ps.map(p=>{const i=n.sel.indexOf(p.id);return`<button class="chip" data-act="seat" data-v="${esc(p.id)}" aria-pressed="${i>=0}">${i>=0?`<span class="st${i%2?' r':''}">${SUITS[i]}</span>`:''}${esc(p.name)}</button>`}).join('');
+  const rule=(k,lab)=>`<div><label for="rule-${k}">${lab}</label><input id="rule-${k}" data-rule="${k}" inputmode="numeric" value="${esc(r[k])}"></div>`;
+  return`<div class="stack-y">${lastHtml}<section class="panel stack-y"><h2>New game</h2>
+  <div><h3>Who’s playing? Tap in seating order — 2 to 4 players.</h3><div class="chips">${chips}</div></div>
+  <div><h3>Play to</h3><div class="row">${[100,150,200,250,500].map(v=>`<button class="chip" data-act="tgt" data-v="${v}" aria-pressed="${String(r.target)===String(v)}">${v}</button>`).join('')}<input id="rule-target" data-rule="target" inputmode="numeric" aria-label="Custom points to play to" placeholder="Other" value="${esc(r.target)}" style="width:110px"></div></div>
+  <form id="qa-form" class="row"><input id="qa-name" data-in="qa" placeholder="Add a new player" maxlength="40" value="${esc(S.qa)}" style="flex:1 1 180px"><button class="btn ghost sm" type="submit">Add</button></form>
+  <details${n.showRules?' open':''} id="rules-d"><summary>House rules: gin ${esc(r.gin)}, undercut ${esc(r.under)}, box ${esc(r.box)}, game ${esc(r.game)}${r.shutout?', shutouts double':''}</summary>
+  <div class="grid3" style="margin-top:10px">${rule('gin','Gin bonus')}${rule('big','Big gin bonus')}${rule('under','Undercut bonus')}${rule('box','Box bonus per hand')}${rule('game','Game bonus')}</div>
+  <div class="row" style="margin-top:10px"><button class="chip" data-act="shut" aria-pressed="${!!r.shutout}">Shutout doubles the winner’s score</button><button class="btn ghost sm" data-act="resetrules">Standard rules</button></div>
+  <p class="note">With three or four in a hand, a knock is scored against each opponent separately and anyone who undercuts gets the undercut bonus. Gin and big gin bonuses count once per hand, plus every opponent’s deadwood.</p></details>
+  <div class="row"><button class="btn gold" data-act="start">Deal${n.sel.length>=2?` (${n.sel.length} players)`:''}</button><span class="note" id="ng-err"></span></div></section>
+  <p class="note">${ps.length} players · ${doneGames().length} game${doneGames().length===1?'':'s'} on record.</p></div>`;
+}
+function swatches(cur,act){return`<div class="sw">${COLORS.map((c,i)=>`<button type="button" aria-label="Colour ${i+1}" data-act="${act}" data-v="${i}" aria-pressed="${cur===c}" style="background:${c}"></button>`).join('')}</div>`}
+function viewPlayers(){
+  if(S.profile&&P(S.profile))return viewProfile(S.profile);
+  const gs=gamesArr();
+  const ranked=playersArr().map(p=>({p,s:playerStats(p.id,gs)})).sort((x,y)=>(y.s.games?1:0)-(x.s.games?1:0)||y.s.winPct-x.s.winPct||y.s.wins-x.s.wins||String(x.p.name).localeCompare(String(y.p.name)));
+  const rows=ranked.map((x,i)=>`<button class="prow" data-act="profile" data-v="${esc(x.p.id)}"><span style="display:flex;align-items:center;gap:10px"><span class="rk">${x.s.games?i+1:'–'}</span>${av(x.p.id)}</span><span><div class="nm">${esc(x.p.name)}</div><div class="form" style="margin-top:4px">${x.s.form.slice(-5).map(f=>`<span class="${f}">${f}</span>`).join('')||'<span class="note" style="width:auto;color:var(--cmut)">No games yet</span>'}</div></span><span class="wl"><b>${x.s.wins}–${x.s.losses}</b><br>${x.s.games?x.s.winPct+'% wins':''}</span></button>`).join('');
+  const c=COLORS[S.np.color];
+  return`<div class="stack-y"><section class="panel stack-y"><h2>Standings</h2>${rows?`<div class="plist">${rows}</div>`:'<p class="note">No players yet. Add the people you play with below.</p>'}</section>${tableRecords()}${backupPanel()}
+  <section class="panel stack-y"><h2>Add a player</h2><form id="np-form" class="stack-y"><div><label for="np-name">Name</label><input id="np-name" data-in="np" maxlength="40" placeholder="e.g. Maddie" value="${esc(S.np.name)}"></div>${swatches(c,'npc')}<button class="btn gold" type="submit">Add player</button></form></section></div>`;
+}
+const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const fmtDur=ms=>{const m=Math.round(ms/60000);if(m<1)return'less than a minute';if(m<60)return m+' min';const h=Math.floor(m/60);return h+' h'+(m%60?' '+(m%60)+' min':'')};
+const plural=(n,w,pl)=>`${n} ${n===1?w:(pl||w+'s')}`;
+const handWord=h=>h.type==='gin'?'a gin':h.type==='biggin'?'a big gin':'a knock';
+function raceChart(g){
+  const hs=g.hands||[];if(!hs.length)return'';
+  const t=totals(g),run=[Object.fromEntries(g.players.map(id=>[id,0])),...t.run];
+  const max=Math.max(g.rules.target,...run.flatMap(r=>g.players.map(id=>r[id])))||1,n=run.length-1;
+  const X=i=>(i/n*100).toFixed(2),Y=v=>(38-v/max*36).toFixed(2);
+  const lines=g.players.map(id=>`<polyline fill="none" stroke="${esc(pcolor(id))}" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" points="${run.map((r,i)=>X(i)+','+Y(r[id])).join(' ')}"/>`).join('');
+  const ty=Y(g.rules.target);
+  return`<div class="race"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Score race, hand by hand</h3><span class="note">dashed line: ${g.rules.target}</span></div><svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Running hand points after each hand"><line x1="0" x2="100" y1="${ty}" y2="${ty}" stroke="#a7c2b4" stroke-dasharray="5 5" stroke-width="1" vector-effect="non-scaling-stroke"/>${lines}</svg><div class="legend">${g.players.map(id=>`<span><i style="background:${esc(pcolor(id))}"></i>${esc(pname(id))} ${t.pts[id]}</span>`).join('')}</div></div>`;
+}
+function scoreStrip(s){
+  const last=s.scores.slice(-20);if(!last.length)return'<p class="note">No finished games yet.</p>';
+  const max=Math.max(...last.map(x=>x.v),1);
+  return`<div class="strip" role="img" aria-label="Final scores of recent games">${last.map(x=>`<span title="${esc(fmtDate(x.g.ended))}: ${x.v}" class="${x.win?'w':''}" style="height:${Math.max(4,Math.round(x.v/max*100))}%"></span>`).join('')}</div><p class="note">Final score in each of the last ${plural(last.length,'game')}, oldest first. Gold bars are wins. Best ${s.bestScore?s.bestScore.v:0}, worst ${s.worstScore?s.worstScore.v:0}.</p>`;
+}
+function rivals(s){
+  const e=Object.entries(s.h2h).filter(([o,r])=>r.w+r.l>=2&&P(o)).map(([o,r])=>({o,r,p:r.w/(r.w+r.l),n:r.w+r.l}));
+  const most=[...Object.entries(s.h2h)].filter(([o])=>P(o)).sort((x,y)=>(y[1].w+y[1].l)-(x[1].w+x[1].l))[0];
+  const nem=e.filter(x=>x.p<.5).sort((x,y)=>x.p-y.p||y.n-x.n)[0];
+  const vic=e.filter(x=>x.p>.5).sort((x,y)=>y.p-x.p||y.n-x.n)[0];
+  return{most,nem,vic};
+}
+function funFacts(pid,s){
+  if(!s.games)return[`Fun facts show up once ${esc(pname(pid))} finishes a game.`];
+  const f=[],dg=s.gins+s.bigs;
+  if(dg)f.push(`Goes gin about once every <b>${Math.max(1,Math.round(s.hands/dg))}</b> hands, ${plural(dg,'gin')} so far${s.bigs?`, including ${plural(s.bigs,'big gin')}`:''}.`);
+  else if(s.hands>=10)f.push(`Still waiting on a first gin after <b>${s.hands}</b> hands.`);
+  if(s.bigHand){const h=s.bigHand.h;f.push(`Biggest single hand: <b>${s.bigHand.v}</b> points from ${(h.undercut||[]).includes(pid)?'an undercut':handWord(h)} on ${fmtDate(s.bigHand.g.ended)}.`)}
+  if(s.knockTries>=3){
+    if(s.avgKd>=7)f.push(`Lives dangerously: knocks with <b>${s.avgKd}</b> deadwood on average.`);
+    else if(s.avgKd<=3)f.push(`Patient knocker: waits for an average of just <b>${s.avgKd}</b> deadwood.`);
+    else f.push(`Knocks with <b>${s.avgKd}</b> deadwood on average, and ${s.knockPct}% of knocks pay off.`);
+  }
+  if(s.underTaken)f.push(`Has been undercut <b>${s.underTaken}</b> ${s.underTaken===1?'time':'times'} after knocking.`);
+  if(s.underMade)f.push(`Undercut artist: <b>${s.underMade}</b> ${s.underMade===1?'undercut':'undercuts'} worth ${s.underPts} points.`);
+  if(s.caught>=3)f.push(`Caught holding <b>${s.avgCaught}</b> deadwood on average when someone else goes down. Worst: ${s.caughtMax}.`);
+  if(s.conceded>=20)f.push(`Has handed opponents <b>${s.conceded.toLocaleString()}</b> points of deadwood.`);
+  if(s.comeback>=20)f.push(`Best comeback: won after trailing by <b>${s.comeback}</b> points.`);
+  if(s.wire)f.push(`${plural(s.wire,'wire-to-wire win')}: never behind for a single hand.`);
+  const rv=rivals(s);
+  if(rv.nem)f.push(`Nemesis: <b>${esc(pname(rv.nem.o))}</b>, who finishes ahead ${rv.nem.r.l} times out of ${rv.nem.n}.`);
+  if(rv.vic)f.push(`Has <b>${esc(pname(rv.vic.o))}</b>’s number: ahead ${rv.vic.r.w} times out of ${rv.vic.n}.`);
+  if(rv.most&&s.games>=3)f.push(`Most frequent opponent: ${esc(pname(rv.most[0]))} (${plural(rv.most[1].w+rv.most[1].l,'game')}).`);
+  if(s.games>=3){const d=s.days.indexOf(Math.max(...s.days));f.push(`Plays most on <b>${DAYS[d]}s</b> (${plural(s.days[d],'game')}).`)}
+  if(s.night>=2&&s.night/s.games>=.5)f.push(`Night owl: ${Math.round(s.night/s.games*100)}% of games finish after 9 pm.`);
+  if(s.morning>=2&&s.morning/s.games>=.5)f.push(`Early bird: ${Math.round(s.morning/s.games*100)}% of games finish before noon.`);
+  if(s.closeW+s.closeL>=2)f.push(`In close games (decided by 25 or less): <b>${s.closeW}–${s.closeL}</b>.`);
+  if(s.bestStreak>=3)f.push(`Hottest streak: <b>${s.bestStreak}</b> wins in a row.`);
+  if(s.worstStreak>=3)f.push(`Coldest spell: ${s.worstStreak} losses in a row.`);
+  if(s.shutGiven)f.push(`Has dished out ${plural(s.shutGiven,'shutout')}.`);
+  if(s.shutTaken)f.push(`Has been shut out ${s.shutTaken===1?'once':s.shutTaken+' times'}.`);
+  if(s.fastGame&&s.fastGame.v>=60000)f.push(`Quickest win: ${fmtDur(s.fastGame.v)} from deal to done.`);
+  if(s.shortWin&&s.shortWin.v<=4)f.push(`Once won a whole game in just ${plural(s.shortWin.v,'hand')}.`);
+  if(s.dealt>=5)f.push(`Scores in <b>${Math.round(s.dealtWins/s.dealt*100)}%</b> of hands they deal, versus ${s.handWinPct}% overall.`);
+  if(s.hands>=10)f.push(`Is the one who goes down in <b>${s.downPct}%</b> of hands.`);
+  if(s.sat>=3)f.push(`Has watched from the sidelines for ${s.sat} hands.`);
+  if(s.timed>=2&&s.timeMs>=60000)f.push(`Total time at the table: ${fmtDur(s.timeMs)}.`);
+  f.push(`Career points: <b>${s.pts.toLocaleString()}</b>, about ${s.avgScore} a game.`);
+  return f;
+}
+function viewProfile(id){
+  const p=P(id),gs=gamesArr(),s=playerStats(id,gs);
+  const mine=doneGames().filter(g=>g.players.includes(id));
+  const T=(k,v,sub)=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${sub?`<div class="s">${sub}</div>`:''}</div>`;
+  const D='—',has=s.games>0;
+  const streak=s.cur>0?`${s.cur}W`:s.cur<0?`${-s.cur}L`:D;
+  const hw=Math.max(1,s.handWins);
+  const hb=(k,v,max)=>`<div class="hb"><span>${k}</span><span class="t"><i style="width:${Math.min(100,Math.round(v/Math.max(1,max)*100))}%"></i></span><span class="n" style="text-align:right">${v}</span></div>`;
+  const h2h=Object.entries(s.h2h).sort((x,y)=>(y[1].w+y[1].l)-(x[1].w+x[1].l)).map(([o,r])=>`<tr><td><span style="display:flex;gap:8px;align-items:center">${av(o)}${esc(pname(o))}</span></td><td class="n">${r.w+r.l}</td><td class="n">${r.w}</td><td class="n">${r.l}</td><td class="n">${Math.round(r.w/(r.w+r.l)*100)}%</td></tr>`).join('');
+  const recent=mine.slice(0,10).map(g=>{const pl=g.result.order.indexOf(id)+1,win=pl===1;const opp=g.players.filter(x=>x!==id);
+    return`<tr><td>${fmtDate(g.ended)}</td><td>${list(names(opp))}</td><td class="n" style="white-space:nowrap">${g.result.final[id]}</td><td>${win?'<span class="tag g">Won</span>':`<span class="tag">${g.players.length>2?ord(pl):'Lost'}</span>`}${g.result.shutout?'<span class="tag r">Shutout</span>':''}</td></tr>`}).join('');
+  const pe=S.pe,inUse=gs.some(g=>g.players.includes(id));
+  const facts=funFacts(id,s).map((t,i)=>`<li class="${i%2?'r':''}" data-s="${SUITS[i%4]}">${t}</li>`).join('');
+  const maxDay=Math.max(...s.days,1);
+  const sec=(title,inner)=>`<section class="panel stack-y"><h2>${title}</h2>${inner}</section>`;
+  return`<div class="stack-y"><button class="btn ghost sm" data-act="back">← All players</button>
+  <section class="panel"><div class="row" style="gap:16px">${av(id,true)}<div style="flex:1 1 200px"><h2 style="margin:0">${esc(p.name)}</h2><p class="note" style="margin:2px 0 0">Playing since ${fmtDate(p.created)} · current streak ${streak}</p></div><button class="btn ghost sm" data-act="edit">${pe?'Close':'Edit'}</button></div>
+  ${pe?`<form id="pe-form" class="stack-y" style="margin-top:14px"><div><label for="pe-name">Name</label><input id="pe-name" data-in="pe" maxlength="40" value="${esc(pe.name)}"></div>${swatches(pe.color,'pec')}<div class="row"><button class="btn gold" type="submit">Save</button>${inUse?'<span class="note">Players with games on record can’t be deleted.</span>':S.confirm==='delp'?`<span class="confirm row" style="margin:0">Delete ${esc(p.name)}? <button type="button" class="btn red sm" data-act="delp">Delete</button><button type="button" class="btn ghost sm" data-act="cancel">Cancel</button></span>`:'<button type="button" class="btn ghost sm" data-act="ask" data-v="delp">Delete player</button>'}</div></form>`:''}</section>
+  <div class="grid3">${T('Games',s.games,`${s.wins} won · ${s.losses} not won`)}${T('Win rate',has?s.winPct+'%':D,has?`best streak ${s.bestStreak}`:'')}${T('Avg points per game',has?s.avgScore:D,has?`${s.avgHandPtsGame} from hands, rest bonuses`:'')}${T('Avg hands per game',has?s.avgHands:D,s.longGame?`longest ${s.longGame.v}`:'')}${T('Hand win rate',s.hands?s.handWinPct+'%':D,s.hands?`${s.handWins} of ${s.hands} hands`:'')}${T('Avg finish',s.avgPlace,has?'1.0 means always first':'')}</div>
+  ${has?`<div class="form" aria-label="Last 10 results">${s.form.slice(-10).map(f=>`<span class="${f}">${f}</span>`).join('')}</div>`:''}
+  ${sec('Fun facts',`<ul class="facts">${facts}</ul>`)}
+  ${sec('Games',`<div class="grid3">
+    ${T('Best final score',s.bestScore?s.bestScore.v:D,s.bestScore?fmtDate(s.bestScore.g.ended):'')}
+    ${T('Worst final score',s.worstScore?s.worstScore.v:D,s.worstScore?fmtDate(s.worstScore.g.ended):'')}
+    ${T('Avg win margin',s.wins?s.avgMargin:D,'')}
+    ${T('Biggest win',s.wins?s.bestMargin:D,'points ahead')}
+    ${T('Closest win',s.closeWin?s.closeWin.v:D,s.closeWin?'points ahead':'')}
+    ${T('Biggest loss',s.bigLoss?s.bigLoss.v:D,s.bigLoss?'points behind the winner':'')}
+    ${T('Closest loss',s.closeLoss?s.closeLoss.v:D,s.closeLoss?'points behind the winner':'')}
+    ${T('Close games',has?`${s.closeW}–${s.closeL}`:D,'decided by 25 or less')}
+    ${T('Longest win streak',s.bestStreak,'')}
+    ${T('Longest losing streak',s.worstStreak,'')}
+    ${T('Best comeback',s.comeback?s.comeback:D,s.comeback?'points behind, then won':'')}
+    ${T('Wire-to-wire wins',s.wire,'never trailed')}
+    ${T('Fewest hands to win',s.shortWin?s.shortWin.v:D,'')}
+    ${T('Longest game',s.longGame?s.longGame.v:D,s.longGame?'hands':'')}
+    ${T('Avg game time',s.timed?fmtDur(s.timeMs/s.timed):D,s.fastGame?`fastest win ${fmtDur(s.fastGame.v)}`:'')}
+    ${T('Time at the table',s.timed?fmtDur(s.timeMs):D,'')}
+    ${T('Shutouts given',s.shutGiven,`suffered ${s.shutTaken}`)}
+    ${T('Career points',s.pts.toLocaleString(),'')}
+    ${T('Two-player games',s.duoG?Math.round(s.duoW/s.duoG*100)+'%':D,s.duoG?`${s.duoW} of ${s.duoG} won`:'')}
+    ${T('Three+ player games',s.multiG?Math.round(s.multiW/s.multiG*100)+'%':D,s.multiG?`${s.multiW} of ${s.multiG} won`:'')}
+  </div>
+  ${s.multiG?`<div><h3>Finishing places</h3><div class="hbars">${['1st','2nd','3rd','4th'].map((k,i)=>s.places[i]||i<2?hb(k,s.places[i],s.games):'').join('')}</div></div>`:''}`)}
+  ${sec('Hands',`<div class="grid3">
+    ${T('Hands played',s.hands,s.sat?`sat out ${s.sat}`:'')}
+    ${T('Hands dealt',s.dealt,s.dealt?`scored in ${Math.round(s.dealtWins/s.dealt*100)}% of them`:'')}
+    ${T('Points per hand',s.hands?s.ptsPerHand:D,'across every hand played')}
+    ${T('Avg when scoring',s.handWins?s.avgScoring:D,'points in hands they score')}
+    ${T('Biggest hand',s.bigHand?s.bigHand.v:D,s.bigHand?fmtDate(s.bigHand.g.ended):'')}
+    ${T('Went down',s.down,s.hands?`${s.downPct}% of hands`:'')}
+    ${T('Knock success',s.knockTries?s.knockPct+'%':D,s.knockTries?`${s.knocks} of ${s.knockTries} knocks scored`:'')}
+    ${T('Avg knock deadwood',s.knockTries?s.avgKd:D,s.lowKnock!=null?`lowest ${s.lowKnock}`:'')}
+    ${T('Gins',s.gins,s.gins?`1 in ${Math.round(s.hands/s.gins)} hands`:'')}
+    ${T('Big gins',s.bigs,s.bigs?`1 in ${Math.round(s.hands/s.bigs)} hands`:'')}
+    ${T('Undercuts made',s.underMade,s.underMade?`${s.underPts} points`:'')}
+    ${T('Got undercut',s.underTaken,'after knocking')}
+    ${T('Avg deadwood when caught',s.caught?s.avgCaught:D,s.caught?`worst ${s.caughtMax}`:'')}
+    ${T('Points conceded',s.conceded.toLocaleString(),'deadwood handed to others')}
+    ${T('Ginned on',s.ginnedOn,'times caught by a gin')}
+    ${T('Draws',s.draws,'')}
+  </div>
+  ${s.handWins?`<div><h3>How they score hands</h3><div class="hbars">${hb('Knocks',s.knocks,hw)}${hb('Gin',s.gins,hw)}${hb('Big gin',s.bigs,hw)}${hb('Undercuts',s.underMade,hw)}</div></div>`:''}`)}
+  ${sec('Score history',scoreStrip(s))}
+  ${has?sec('When they play',`<div class="hbars">${DAYS.map((d,i)=>`<div class="hb"><span>${d.slice(0,3)}</span><span class="t"><i style="width:${Math.round(s.days[i]/maxDay*100)}%"></i></span><span class="n" style="text-align:right">${s.days[i]}</span></div>`).join('')}</div><p class="note">Games finished on each day of the week.${(()=>{let b=-1,bp=-1;s.days.forEach((n,i)=>{if(n>=2){const pp=s.dayW[i]/n;if(pp>bp){bp=pp;b=i}}});return b>=0?` Luckiest day: ${DAYS[b]} (${s.dayW[b]} of ${s.days[b]} won).`:''})()}</p>`):''}
+  ${sec('Head to head',h2h?`<div class="tw"><table><thead><tr><th>Opponent</th><th class="n">Games</th><th class="n">Ahead</th><th class="n">Behind</th><th class="n">Ahead %</th></tr></thead><tbody>${h2h}</tbody></table></div><p class="note">Who finished higher in games they both played.</p>`:'<p class="note">No finished games yet.</p>')}
+  ${sec('Recent games',recent?`<div class="tw"><table><thead><tr><th>Date</th><th>Against</th><th class="n">Score</th><th>Result</th></tr></thead><tbody>${recent}</tbody></table></div>`:'<p class="note">Nothing yet.</p>')}</div>`;
+}
+function tableRecords(){
+  const gs=gamesArr(),dg=doneGames();if(!dg.length)return'';
+  const all=playersArr().map(p=>({id:p.id,s:playerStats(p.id,gs)})).filter(x=>x.s.games);
+  const best=(fn,min)=>{let b=null;for(const x of all){if(min&&!min(x.s))continue;const v=fn(x.s);if(v==null||v<=0)continue;if(!b||v>b.v)b={v,id:x.id}}return b};
+  const low=(fn,min)=>{let b=null;for(const x of all){if(min&&!min(x.s))continue;const v=fn(x.s);if(v==null)continue;if(!b||v<b.v)b={v,id:x.id}}return b};
+  const recs=[
+    ['Most wins',best(s=>s.wins)],
+    ['Best win rate',best(s=>s.winPct,s=>s.games>=3)||best(s=>s.winPct),'%'],
+    ['Longest win streak',best(s=>s.bestStreak)],
+    ['Highest final score',best(s=>s.bestScore&&s.bestScore.v)],
+    ['Biggest single hand',best(s=>s.bigHand&&s.bigHand.v)],
+    ['Biggest win',best(s=>s.bestMargin),' pts'],
+    ['Best comeback',best(s=>s.comeback),' pts'],
+    ['Most gins',best(s=>s.gins+s.bigs)],
+    ['Most undercuts',best(s=>s.underMade)],
+    ['Sharpest knocker',best(s=>s.knockPct,s=>s.knockTries>=5),'%'],
+    ['Most points per hand',best(s=>s.ptsPerHand,s=>s.hands>=10)],
+    ['Lowest avg deadwood caught',low(s=>s.avgCaught,s=>s.caught>=5)],
+    ['Most career points',best(s=>s.pts)],
+    ['Most games played',best(s=>s.games)]
+  ].filter(r=>r[1]);
+  const tiles=recs.map(([k,r,u])=>`<div class="tile"><div class="k">${k}</div><div class="v">${typeof r.v==='number'&&r.v>=1000?r.v.toLocaleString():r.v}${u||''}</div><div class="s" style="display:flex;gap:6px;align-items:center">${av(r.id)}${esc(pname(r.id))}</div></div>`).join('');
+  /* table-wide facts */
+  let hands=0,pts=0,gins=0,bigs=0,knocks=0,unders=0,draws=0,ms=0,timed=0,longest=null,quickest=null;const match={},days=[0,0,0,0,0,0,0];
+  for(const g of dg){
+    const hs=g.hands||[];hands+=hs.length;
+    for(const h of hs){for(const id in (h.pts||{}))pts+=h.pts[id];if(h.type==='gin')gins++;else if(h.type==='biggin')bigs++;else if(h.type==='knock'){knocks++;if((h.undercut||[]).length)unders++}else draws++}
+    if(!longest||hs.length>longest.v)longest={v:hs.length,g};
+    if(g.started&&g.ended&&g.ended>g.started&&g.ended-g.started<12*3600e3){const d=g.ended-g.started;ms+=d;timed++;if(!quickest||d<quickest.v)quickest={v:d,g}}
+    const key=[...g.players].sort().join('|');match[key]=(match[key]||0)+1;
+    if(g.ended)days[new Date(g.ended).getDay()]++;
+  }
+  const facts=[];
+  facts.push(`<b>${plural(dg.length,'game')}</b> and <b>${hands}</b> hands played, with ${pts.toLocaleString()} hand points scored.`);
+  if(hands)facts.push(`Somebody goes gin about once every <b>${Math.max(1,Math.round(hands/Math.max(1,gins+bigs)))}</b> hands${gins+bigs?` (${gins+bigs} so far${bigs?`, ${bigs} big`:''})`:' — none yet'}.`);
+  if(knocks)facts.push(`<b>${Math.round(unders/knocks*100)}%</b> of knocks get undercut.`);
+  if(draws)facts.push(`${plural(draws,'hand')} ended in a draw.`);
+  facts.push(`Games last <b>${(hands/dg.length).toFixed(1)}</b> hands on average${timed?` and take ${fmtDur(ms/timed)}`:''}.`);
+  if(longest&&dg.length>1)facts.push(`Longest game: ${longest.v} hands, ${fmtDate(longest.g.ended)} (${list(names(longest.g.players))}).`);
+  if(quickest&&dg.length>1)facts.push(`Quickest game: ${fmtDur(quickest.v)}, won by ${esc(pname(quickest.g.result.winner))}.`);
+  const top=Object.entries(match).sort((x,y)=>y[1]-x[1])[0];
+  if(top&&top[1]>=2)facts.push(`Most played line-up: ${list(names(top[0].split('|')))}, ${top[1]} games.`);
+  if(dg.length>=3){const d=days.indexOf(Math.max(...days));facts.push(`Busiest day at the table: ${DAYS[d]}.`)}
+  return`<section class="panel stack-y"><h2>Table records</h2><div class="grid3">${tiles}</div><ul class="facts">${facts.map((t,i)=>`<li class="${i%2?'r':''}" data-s="${SUITS[i%4]}">${t}</li>`).join('')}</ul></section>`;
+}
+function viewHistory(){
+  const f=S.hf;
+  const gs=doneGames().filter(g=>!f||g.players.includes(f));
+  const ps=playersArr();
+  const items=gs.map(g=>{const res=g.result,open=S.open===g.id;
+    return`<div class="gitem"><button class="ghead" data-act="open" data-v="${esc(g.id)}" aria-expanded="${open}"><span><div class="vs">${g.players.map(id=>esc(pname(id))).join(' · ')}</div><div class="note">${fmtDate(g.ended)} · ${(g.hands||[]).length} hands · <b style="color:var(--ink)">${esc(pname(res.winner))}</b> won by ${res.margin}${res.shutout?' <span class="tag r">Shutout</span>':''}</div></span><span class="sc">${g.players.map(id=>res.final[id]).join('–')}</span></button>
+    ${open?`<div class="gbody stack-y">${breakdown(g)}${raceChart(g)}${handLog(g)}${S.confirm==='delg:'+g.id?`<div class="confirm"><p style="margin:0 0 10px">Delete this game? It will be removed from everyone’s stats.</p><div class="row"><button class="btn red sm" data-act="delg" data-v="${esc(g.id)}">Delete game</button><button class="btn ghost sm" data-act="cancel">Cancel</button></div></div>`:`<div class="row"><button class="btn ghost sm" data-act="ask" data-v="delg:${esc(g.id)}">Delete game</button></div>`}</div>`:''}</div>`}).join('');
+  return`<div class="stack-y"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Game history</h2><div style="width:220px;max-width:100%"><label for="hf" class="note" style="margin-bottom:4px">Show games for</label><select id="hf" data-hf="1"><option value="">Everyone</option>${ps.map(p=>`<option value="${esc(p.id)}"${p.id===f?' selected':''}>${esc(p.name)}</option>`).join('')}</select></div></div>
+  ${items||`<div class="panel empty"><div class="cards">♣ <span class="r">♦</span></div><p class="note">${f?'No finished games for this player yet.':'Finished games will appear here.'}</p></div>`}</div>`;
+}
+function render(){
+  for(const t of['play','players','history'])$('tab-'+t).setAttribute('aria-current',S.tab===t);
+  const ae=document.activeElement,fid=ae&&ae.id&&ae.tagName==='INPUT'?ae.id:'';let ss=null,se=null;
+  if(fid){try{ss=ae.selectionStart;se=ae.selectionEnd}catch(e){}}
+  let top='';
+  if(S.mode==='memory')top+='<p class="msg" style="background:#3a2e0e;border-color:#7a6220;color:#ffeab0">Scores can’t be saved in this view, so they’ll be lost when you close it. Open the page signed in to claude.ai to keep your records.</p>';
+  if(S.err)top+=`<p class="msg">${esc(S.err)}</p>`;
+  if(S.msg)top+=`<p class="msg">${esc(S.msg)}</p>`;
+  let body;
+  if(S.mode==='loading')body=`<div class="panel empty"><div class="cards">♠ <span class="r">♥</span> ♣ <span class="r">♦</span></div><p class="note">${S.slow?'Still fetching your scorebook — this is taking longer than usual.':'Fetching your scorebook…'}</p></div>`;
+  else if(S.mode==='error')body='';
+  else body=S.tab==='play'?viewPlay():S.tab==='players'?viewPlayers():viewHistory();
+  $('app').innerHTML=(top?`<div class="stack-y" style="margin-bottom:16px">${top}</div>`:'')+body;
+  if(S.tab==='play')updatePreview();
+  if(fid){const el=$(fid);if(el){el.focus();try{if(ss!=null)el.setSelectionRange(ss,se)}catch(e){}}}
+}
+
+/* ---------- actions ---------- */
+function addPlayer(name,color,seatIt){
+  name=String(name||'').trim().replace(/\s+/g,' ');
+  if(!name){S.msg='Give the player a name.';render();return false}
+  if(playersArr().some(p=>String(p.name).toLowerCase()===name.toLowerCase())){S.msg=`There’s already a player called ${name}.`;render();return false}
+  const id=uid('p');
+  if(seatIt&&S.ng.sel.length<4)S.ng.sel.push(id);
+  act(()=>write('p',id,{name,color,created:Date.now()}));
+  return true;
+}
+function startGame(players,rules){
+  const g={players:[...players],rules:{...rules},hands:[],status:'active',started:Date.now()};
+  const id=uid('g');S.hand=blankHand();S.confirm='';
+  act(()=>write('g',id,g));
+}
+function gameData(g){const{id,...rest}=plain(g);return rest}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-act]');if(!t)return;
+  const a=t.dataset.act,v=t.dataset.v;
+  if(a==='tab'){S.tab=v;S.tgtEdit=null;S.profile='';S.pe=null;S.confirm='';S.msg='';try{history.replaceState(null,'','#'+v)}catch(x){}render();window.scrollTo(0,0);return}
+  if(a==='hf'){const f=t.dataset.f;S.hand[f]=v;if(f==='by'){S.hand.kd='';S.hand.od={}}if(f==='type')S.hand.kd='';render();return}
+  if(a==='export'){const blob=new Blob([JSON.stringify({app:'gin-scorebook',v:1,exported:Date.now(),players:S.players,games:S.games},null,1)],{type:'application/json'});
+    const u=URL.createObjectURL(blob),l=document.createElement('a');const d=new Date();l.href=u;l.download=`gin-scorebook-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);return}
+  if(a==='dealpick'){S.dealPick=!S.dealPick;render();return}
+  if(a==='dealer'){S.hand.dealer=v;S.dealPick=false;render();return}
+  if(a==='toggleIn'){const g=activeGame();if(!g)return;let cur=handIn(g);
+    if(cur.includes(v)){if(cur.length<=2){S.msg='At least two players must be in a hand.';render();return}cur=cur.filter(x=>x!==v)}else cur=g.players.filter(x=>cur.includes(x)||x===v);
+    S.hand.in=cur.length===g.players.length?null:cur;if(!cur.includes(S.hand.by))S.hand.by='';S.msg='';render();return}
+  if(a==='record'){const g=activeGame();if(!g)return;const c=calcHand(handIn(g),S.hand.by,S.hand.type,S.hand.kd,S.hand.od,g.rules);if(!c.ok){updatePreview();return}
+    const d=gameData(g);d.hands=[...(d.hands||[]),{...c.hand,dealer:curDealer(g),at:Date.now()}];const res=result(d);if(res){d.status='done';d.ended=Date.now();d.result=res}
+    const keepIn=S.hand.in;S.hand=blankHand();S.hand.in=keepIn;S.dealPick=false;act(()=>write('g',g.id,d));return}
+  if(a==='undo'){const g=activeGame();if(!g||!(g.hands||[]).length)return;const d=gameData(g);d.hands=d.hands.slice(0,-1);act(()=>write('g',g.id,d));return}
+  if(a==='reopen'){const g=S.games[v];if(!g)return;if(activeGame()){S.msg='Finish or discard the game in progress first.';render();return}
+    const d=gameData(g);d.hands=(d.hands||[]).slice(0,-1);d.status='active';delete d.result;delete d.ended;S.hand=blankHand();act(()=>write('g',g.id,d));return}
+  if(a==='ask'){S.confirm=v;render();return}
+  if(a==='cancel'){S.confirm='';render();return}
+  if(a==='discard'){const g=activeGame();S.confirm='';if(g)act(()=>write('g',g.id,null));return}
+  if(a==='rematch'){const g=S.games[v];if(!g||activeGame())return;startGame([...g.players.slice(1),g.players[0]],g.rules);return}
+  if(a==='seat'){const s=S.ng.sel,i=s.indexOf(v);if(i>=0)s.splice(i,1);else if(s.length<4)s.push(v);else{S.msg='Gin works with up to four players.';render();return}S.msg='';render();return}
+  if(a==='start'){const n=S.ng,err=$('ng-err');
+    const sel=n.sel.filter(id=>P(id));
+    if(sel.length<2){err.textContent='Choose at least two players.';return}
+    const r={};for(const k of['target','gin','big','under','box','game']){if(!isInt(n.rules[k])){err.textContent='House rules must be whole numbers.';S.ng.showRules=true;render();return}r[k]=+n.rules[k]}
+    if(r.target<1){err.textContent='Play to at least 1 point.';return}
+    r.shutout=!!n.rules.shutout;try{localStorage.setItem('gin-rules',JSON.stringify(r))}catch(x){}
+    startGame(sel,r);return}
+  if(a==='tgt'){S.ng.rules.target=v;render();return}
+  if(a==='tgtedit'){const g=activeGame();if(g){S.tgtEdit=String(g.rules.target);S.msg='';render()}return}
+  if(a==='tgtcancel'){S.tgtEdit=null;render();return}
+  if(a==='tgtsave'){const g=activeGame();if(!g)return;const v2=S.tgtEdit;
+    if(!isInt(v2)||+v2<1){S.msg='Enter a whole number of points to play to.';render();return}
+    const top=Math.max(...g.players.map(id=>totals(g).pts[id]));
+    if(+v2<=top){S.msg=`The target has to be above the current high score of ${top}.`;render();return}
+    const d=gameData(g);d.rules={...d.rules,target:+v2};S.tgtEdit=null;act(()=>write('g',g.id,d));return}
+  if(a==='shut'){S.ng.rules.shutout=!S.ng.rules.shutout;S.ng.showRules=true;render();return}
+  if(a==='resetrules'){S.ng.rules={...RULES};S.ng.showRules=true;render();return}
+  if(a==='npc'){S.np.color=+v;render();return}
+  if(a==='profile'){S.profile=v;S.pe=null;S.confirm='';render();window.scrollTo(0,0);return}
+  if(a==='back'){S.profile='';S.pe=null;S.confirm='';render();return}
+  if(a==='edit'){const p=P(S.profile);if(!p)return;S.pe=S.pe?null:{name:p.name,color:p.color};S.confirm='';render();return}
+  if(a==='pec'){if(S.pe){S.pe.color=COLORS[+v];render()}return}
+  if(a==='delp'){const id=S.profile;if(gamesArr().some(g=>g.players.includes(id)))return;S.profile='';S.pe=null;S.confirm='';act(()=>write('p',id,null));return}
+  if(a==='open'){S.open=S.open===v?'':v;S.confirm='';render();return}
+  if(a==='delg'){S.confirm='';S.open='';act(()=>write('g',v,null));return}
+});
+document.addEventListener('input',e=>{
+  const t=e.target,k=t.dataset.in;
+  if(k==='kd'||k==='od'){const clean=t.value.replace(/[^\d]/g,'');if(t.value!==clean)t.value=clean;if(k==='kd')S.hand.kd=clean;else S.hand.od[t.dataset.p]=clean;updatePreview();return}
+  if(k==='tgt'){const clean=t.value.replace(/[^\d]/g,'');if(t.value!==clean)t.value=clean;S.tgtEdit=clean;return}
+  if(k==='np'){S.np.name=t.value;return}
+  if(k==='qa'){S.qa=t.value;return}
+  if(k==='pe'&&S.pe){S.pe.name=t.value;return}
+  if(t.dataset.rule){S.ng.rules[t.dataset.rule]=t.value.replace(/[^\d]/g,'');return}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset.hf){S.hf=t.value;S.open='';render();return}
+  if(t.id==='imp'&&t.files&&t.files[0]){const fr=new FileReader();fr.onload=()=>{try{const d=JSON.parse(fr.result);if(!d||typeof d!=='object'||(!d.players&&!d.games))throw 0;
+      let np=0,ng=0;for(const[k,v]of Object.entries(d.players||{})){if(v&&v.name){S.players[k]={...v,id:k};np++}}for(const[k,v]of Object.entries(d.games||{})){try{S.games[k]={...norm(v),id:k};ng++}catch(e){}}
+      saveLocal();S.msg=`Imported ${np} players and ${ng} games.`}catch(e){S.msg='That file isn’t a Gin scorebook backup.'}render()};fr.readAsText(t.files[0])}
+  if(t.dataset.rule){render();return}
+});
+document.addEventListener('toggle',e=>{if(e.target.id==='rules-d')S.ng.showRules=e.target.open},true);
+document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const k=e.target.dataset.in;if(k==='kd'||k==='od'){e.preventDefault();$('rec')?.click()}else if(k==='tgt'){e.preventDefault();document.querySelector('[data-act=tgtsave]')?.click()}});
+document.addEventListener('submit',e=>{
+  e.preventDefault();const f=e.target;
+  if(f.id==='np-form'){if(addPlayer(S.np.name,COLORS[S.np.color])){S.np={name:'',color:(S.np.color+1)%COLORS.length}}return}
+  if(f.id==='qa-form'){const n=playersArr().length;if(addPlayer(S.qa,COLORS[n%COLORS.length],true))S.qa='';return}
+  if(f.id==='pe-form'){const id=S.profile,p=P(id),pe=S.pe;if(!p||!pe)return;const name=String(pe.name||'').trim().replace(/\s+/g,' ');
+    if(!name){S.msg='Give the player a name.';render();return}
+    if(playersArr().some(x=>x.id!==id&&String(x.name).toLowerCase()===name.toLowerCase())){S.msg=`There’s already a player called ${name}.`;render();return}
+    S.pe=null;act(()=>write('p',id,{name,color:pe.color,created:p.created||Date.now()}));return}
+});
+window.addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(['play','players','history'].includes(t)&&t!==S.tab){S.tab=t;S.profile='';render()}});
+
+render();
+initDb();
+}
+</script>
+
+</body>
+</html>
