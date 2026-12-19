@@ -194,7 +194,8 @@ function totals(g){
 }
 function result(g){
   const t=totals(g),r=g.rules;
-  const over=g.players.filter(id=>t.pts[id]>=r.target);
+  const ew=g.earlyWinner&&g.players.includes(g.earlyWinner)?g.earlyWinner:null;
+  const over=ew?[ew]:g.players.filter(id=>t.pts[id]>=r.target);
   if(!over.length)return null;
   const last=(g.hands||[])[g.hands.length-1]||{};
   over.sort((x,y)=>t.pts[y]-t.pts[x]||(y===last.by)-(x===last.by)||g.players.indexOf(x)-g.players.indexOf(y));
@@ -204,7 +205,7 @@ function result(g){
   const shut=!!r.shutout&&others.every(id=>t.won[id]===0);
   if(shut){fin[w]*=2;bd[w].shut=true}
   const order=[w,...others.sort((x,y)=>fin[y]-fin[x]||g.players.indexOf(x)-g.players.indexOf(y))];
-  return{winner:w,final:fin,order,margin:fin[w]-Math.max(...others.map(id=>fin[id])),shutout:shut,bd};
+  return{winner:w,early:!!ew,final:fin,order,margin:fin[w]-Math.max(...others.map(id=>fin[id])),shutout:shut,bd};
 }
 /* convert games saved by the 2-player version */
 function norm(g){
@@ -402,7 +403,7 @@ function breakdown(g){
   ${res.shutout?row('Shutout, doubled',b=>b.shut?'×2':'—'):''}
   ${row('<b>Total</b>',(b,id)=>`<b>${res.final[id]}</b>`)}
   ${ps.length>2?row('Finish',(b,id)=>ord(res.order.indexOf(id)+1)):''}
-  </tbody></table></div><p class="note">${esc(pname(res.winner))} wins by ${res.margin}${ps.length>2?' over second place':''}${res.shutout?' — a shutout':''}.</p>`;
+  </tbody></table></div><p class="note">${esc(pname(res.winner))} wins by ${res.margin}${ps.length>2?' over second place':''}${res.shutout?' — a shutout':''}${res.early?`. Game ended early, before anyone reached ${r.target}`:''}.</p>`;
 }
 const ord=n=>n+(n===1?'st':n===2?'nd':n===3?'rd':'th');
 function scoreCards(g){
@@ -468,17 +469,31 @@ function updatePreview(){
   const g=activeGame();const el=$('preview'),b=$('rec');if(!g||!el||!b)return;
   const p=previewInfo(g);el.innerHTML=p.html;b.disabled=!p.ok||S.busy;
 }
+function endGamePanel(g){
+  const hs=g.hands||[];
+  if(S.confirm!=='end')return`<button class="btn ghost sm" data-act="ask" data-v="end">End game now</button>`;
+  const t=totals(g);
+  if(!hs.length||g.players.every(id=>!t.pts[id]))return`<div class="confirm"><p style="margin:0 0 10px">Nobody has scored yet, so there’s no winner to record. Discard the game instead if you’re stopping.</p><button class="btn ghost sm" data-act="cancel">Keep playing</button></div>`;
+  const top=Math.max(...g.players.map(id=>t.pts[id])),tied=g.players.filter(id=>t.pts[id]===top);
+  const pick=tied.length>1?(tied.includes(S.endPick)?S.endPick:''):tied[0];
+  const chips=tied.length>1?`<p style="margin:0 0 8px">${list(names(tied))} are tied on ${top}. Who wins?</p><div class="chips" style="margin-bottom:10px">${tied.map(id=>`<button class="chip" data-act="endpick" data-v="${esc(id)}" aria-pressed="${pick===id}">${esc(pname(id))}</button>`).join('')}</div>`:'';
+  let prev='';
+  if(pick){const d=gameData(g);d.earlyWinner=pick;const res=result(d);
+    prev=`<p style="margin:0 0 10px"><b>${esc(pname(pick))}</b> wins with ${res.final[pick]} after bonuses${res.shutout?' (a shutout, doubled)':''}. Final: ${res.order.map(id=>`${esc(pname(id))} ${res.final[id]}`).join(' · ')}.</p>`}
+  return`<div class="confirm"><p style="margin:0 0 10px">End the game now? The leader wins, and box, game and shutout bonuses are added as usual. It counts in everyone’s stats.</p>${chips}${prev}<div class="row"><button class="btn gold sm" data-act="endgame"${pick?'':' disabled'}>End game</button><button class="btn ghost sm" data-act="cancel">Keep playing</button></div></div>`;
+}
 function viewPlay(){
   const g=activeGame();
   if(g)return`<div class="stack-y">${scoreCards(g)}${S.tgtEdit!=null?`<div class="row"><label for="tgt-edit" style="margin:0">Play to</label><input id="tgt-edit" data-in="tgt" inputmode="numeric" value="${esc(S.tgtEdit)}" style="width:110px"><button class="btn gold sm" data-act="tgtsave">Save</button><button class="btn ghost sm" data-act="tgtcancel">Cancel</button></div>`:`<div class="row"><span class="note">First to ${g.rules.target} · started ${fmtDate(g.started)}</span><button class="btn ghost sm" data-act="tgtedit">Change target</button></div>`}${handForm(g)}
     <section class="panel stack-y"><h2>Hands</h2>${raceChart(g)}${handLog(g)}</section>
+    <div>${endGamePanel(g)}</div>
     <div>${S.confirm==='discard'?`<div class="confirm"><p style="margin:0 0 10px">Discard this game? Its hands won’t count toward anyone’s stats.</p><div class="row"><button class="btn red sm" data-act="discard">Discard game</button><button class="btn ghost sm" data-act="cancel">Keep playing</button></div></div>`:'<button class="btn ghost sm" data-act="ask" data-v="discard">Discard this game</button>'}</div></div>`;
   const last=doneGames()[0];
   const ps=playersArr();
   let lastHtml='';
   if(last&&(Date.now()-(last.ended||0))<6*3600e3){
     lastHtml=`<section class="stack-y">${scoreCards(last)}<div class="panel stack-y"><h2>${esc(pname(last.result.winner))} wins</h2>${breakdown(last)}${raceChart(last)}
-    <div class="row">${last.players.every(id=>P(id))?`<button class="btn gold" data-act="rematch" data-v="${esc(last.id)}">Rematch</button>`:''}<button class="btn ghost sm" data-act="reopen" data-v="${esc(last.id)}">Undo final hand</button></div></div></section>`;
+    <div class="row">${last.players.every(id=>P(id))?`<button class="btn gold" data-act="rematch" data-v="${esc(last.id)}">Rematch</button>`:''}<button class="btn ghost sm" data-act="reopen" data-v="${esc(last.id)}">${last.result.early?'Resume game':'Undo final hand'}</button></div></div></section>`;
   }
   if(ps.length<2){
     return`<div class="stack-y">${lastHtml}<section class="panel empty"><div class="cards">♠ <span class="r">♥</span> ♣ <span class="r">♦</span></div><h2>Who’s at the table?</h2><p class="note">Add everyone who’s playing — at least two — to deal the first game.</p>
@@ -691,7 +706,7 @@ function viewHistory(){
   const gs=doneGames().filter(g=>!f||g.players.includes(f));
   const ps=playersArr();
   const items=gs.map(g=>{const res=g.result,open=S.open===g.id;
-    return`<div class="gitem"><button class="ghead" data-act="open" data-v="${esc(g.id)}" aria-expanded="${open}"><span><div class="vs">${g.players.map(id=>esc(pname(id))).join(' · ')}</div><div class="note">${fmtDate(g.ended)} · ${(g.hands||[]).length} hands · <b style="color:var(--ink)">${esc(pname(res.winner))}</b> won by ${res.margin}${res.shutout?' <span class="tag r">Shutout</span>':''}</div></span><span class="sc">${g.players.map(id=>res.final[id]).join('–')}</span></button>
+    return`<div class="gitem"><button class="ghead" data-act="open" data-v="${esc(g.id)}" aria-expanded="${open}"><span><div class="vs">${g.players.map(id=>esc(pname(id))).join(' · ')}</div><div class="note">${fmtDate(g.ended)} · ${(g.hands||[]).length} hands · <b style="color:var(--ink)">${esc(pname(res.winner))}</b> won by ${res.margin}${res.shutout?' <span class="tag r">Shutout</span>':''}${res.early?' <span class="tag">Ended early</span>':''}</div></span><span class="sc">${g.players.map(id=>res.final[id]).join('–')}</span></button>
     ${open?`<div class="gbody stack-y">${breakdown(g)}${raceChart(g)}${handLog(g)}${S.confirm==='delg:'+g.id?`<div class="confirm"><p style="margin:0 0 10px">Delete this game? It will be removed from everyone’s stats.</p><div class="row"><button class="btn red sm" data-act="delg" data-v="${esc(g.id)}">Delete game</button><button class="btn ghost sm" data-act="cancel">Cancel</button></div></div>`:`<div class="row"><button class="btn ghost sm" data-act="ask" data-v="delg:${esc(g.id)}">Delete game</button></div>`}</div>`:''}</div>`}).join('');
   return`<div class="stack-y"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Game history</h2><div style="width:220px;max-width:100%"><label for="hf" class="note" style="margin-bottom:4px">Show games for</label><select id="hf" data-hf="1"><option value="">Everyone</option>${ps.map(p=>`<option value="${esc(p.id)}"${p.id===f?' selected':''}>${esc(p.name)}</option>`).join('')}</select></div></div>
   ${items||`<div class="panel empty"><div class="cards">♣ <span class="r">♦</span></div><p class="note">${f?'No finished games for this player yet.':'Finished games will appear here.'}</p></div>`}</div>`;
@@ -746,9 +761,13 @@ document.addEventListener('click',e=>{
     const keepIn=S.hand.in;S.hand=blankHand();S.hand.in=keepIn;S.dealPick=false;act(()=>write('g',g.id,d));return}
   if(a==='undo'){const g=activeGame();if(!g||!(g.hands||[]).length)return;const d=gameData(g);d.hands=d.hands.slice(0,-1);act(()=>write('g',g.id,d));return}
   if(a==='reopen'){const g=S.games[v];if(!g)return;if(activeGame()){S.msg='Finish or discard the game in progress first.';render();return}
-    const d=gameData(g);d.hands=(d.hands||[]).slice(0,-1);d.status='active';delete d.result;delete d.ended;S.hand=blankHand();act(()=>write('g',g.id,d));return}
+    const d=gameData(g);if(d.earlyWinner||(d.result&&d.result.early))delete d.earlyWinner;else d.hands=(d.hands||[]).slice(0,-1);d.status='active';delete d.result;delete d.ended;S.hand=blankHand();act(()=>write('g',g.id,d));return}
   if(a==='ask'){S.confirm=v;render();return}
   if(a==='cancel'){S.confirm='';render();return}
+  if(a==='endpick'){S.endPick=v;render();return}
+  if(a==='endgame'){const g=activeGame();if(!g)return;const t=totals(g);const top=Math.max(...g.players.map(id=>t.pts[id])),tied=g.players.filter(id=>t.pts[id]===top);
+    const w=tied.length>1?S.endPick:tied[0];if(!w||!tied.includes(w)||!top)return;
+    const d=gameData(g);d.earlyWinner=w;const res=result(d);if(!res)return;d.status='done';d.ended=Date.now();d.result=res;S.confirm='';S.endPick='';S.hand=blankHand();act(()=>write('g',g.id,d));return}
   if(a==='discard'){const g=activeGame();S.confirm='';if(g)act(()=>write('g',g.id,null));return}
   if(a==='rematch'){const g=S.games[v];if(!g||activeGame())return;startGame([...g.players.slice(1),g.players[0]],g.rules);return}
   if(a==='seat'){const s=S.ng.sel,i=s.indexOf(v);if(i>=0)s.splice(i,1);else if(s.length<4)s.push(v);else{S.msg='Gin works with up to four players.';render();return}S.msg='';render();return}
