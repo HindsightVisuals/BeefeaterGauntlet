@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#123f2f">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%A0%3C/text%3E%3C/svg%3E">
 <title>Gin scorebook</title>
-<meta name="claude:search" content="A Gin Rummy score tracker for two to four players. Pick player profiles, record each hand as a knock, gin, big gin, undercut or draw, sit a player out when needed, keep several games going at once and resume them from a games menu, and the page scores the hand against every opponent, ends the game at the target and adds box, game and shutout bonuses. Player profiles show wins, streaks, hand stats and head-to-head records, and a history lists every finished game. Looks like a card table: deep green felt with white playing-card score panels.">
+<meta name="claude:search" content="A Gin Rummy score tracker for two to four players. Pick player profiles, record each hand as a knock, gin, big gin, undercut, draw or deck run-out, sit a player out when needed, keep several games going at once and resume them from a games menu; the page scores each hand and the first to the target score wins. Player profiles show wins, streaks, hand stats and head-to-head records, and a history lists every finished game. Looks like a card table: deep green felt with white playing-card score panels.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -151,7 +151,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--mut);min-height:32px;
 <script>
 {
 /* ---------- pure scoring (no DOM) ---------- */
-const RULES={target:100,gin:25,big:31,under:25,box:25,shutout:true};
+const RULES={target:100,gin:25,big:31,under:25,};
 const isInt=v=>/^\d+$/.test(String(v??'').trim());
 /* hand: {in:[ids], by:id|null, type, kd, od:{id:n}, pts:{id:n}, undercut:[ids]} */
 function calcHand(inIds,by,type,kd,od,r,pick){
@@ -210,16 +210,15 @@ function result(g){
   const last=(g.hands||[])[g.hands.length-1]||{};
   over.sort((x,y)=>t.pts[y]-t.pts[x]||(y===last.by)-(x===last.by)||g.players.indexOf(x)-g.players.indexOf(y));
   const w=over[0],fin={},bd={};
-  for(const id of g.players){const box=t.won[id]*r.box;bd[id]={hand:t.pts[id],boxes:t.won[id],box,shut:false};fin[id]=t.pts[id]+box}
+  for(const id of g.players){bd[id]={hand:t.pts[id],boxes:t.won[id]};fin[id]=t.pts[id]}
   const others=g.players.filter(id=>id!==w);
-  const shut=!!r.shutout&&others.every(id=>t.won[id]===0);
-  if(shut){fin[w]*=2;bd[w].shut=true}
+  const shut=false;
   const order=[w,...others.sort((x,y)=>fin[y]-fin[x]||g.players.indexOf(x)-g.players.indexOf(y))];
   return{winner:w,early:!!ew,final:fin,order,margin:fin[w]-Math.max(...others.map(id=>fin[id])),shutout:shut,bd};
 }
 /* convert games saved by the 2-player version */
 function norm(g){
-  if(Array.isArray(g.players)){if(g.status==='done'&&g.result&&g.result.bd&&Object.values(g.result.bd).some(b=>b&&b.game)){const n={...g};const r=result(n);if(r)n.result=r;return n}return g}
+  if(Array.isArray(g.players)){if(g.status==='done'&&g.result){const n={...g};const r=result(n);if(r)n.result=r;return n}return g}
   const ids={a:g.a,b:g.b},n={...g,players:[g.a,g.b]};delete n.a;delete n.b;
   n.hands=(g.hands||[]).map(h=>{
     if(h.type==='draw'||!h.by)return{in:[g.a,g.b],by:null,type:'draw',kd:null,od:{},pts:{},undercut:[],at:h.at};
@@ -333,7 +332,7 @@ const curDealer=g=>S.hand.dealer&&g.players.includes(S.hand.dealer)?S.hand.deale
 const S={cur:'',tab:'play',players:{},games:{},mode:'loading',slow:false,err:'',msg:'',
   ng:{sel:[],rules:{...RULES},showRules:false},
   hand:blankHand(),tgtEdit:null,np:{name:'',color:0},profile:'',pe:null,confirm:'',hf:'',open:'',busy:false,qa:''};
-try{const saved=JSON.parse(localStorage.getItem('gin-rules')||'null');if(saved&&typeof saved==='object')S.ng.rules={...RULES,...saved};delete S.ng.rules.game}catch(e){}
+try{const saved=JSON.parse(localStorage.getItem('gin-rules')||'null');if(saved&&typeof saved==='object')S.ng.rules={...RULES,...saved};delete S.ng.rules.game;delete S.ng.rules.box;delete S.ng.rules.shutout}catch(e){}
 try{S.cur=localStorage.getItem('gin-cur')||''}catch(e){}
 try{const t=location.hash.slice(1);if(['play','players','history'].includes(t))S.tab=t}catch(e){}
 
@@ -419,8 +418,7 @@ function breakdown(g){
   const row=(k,f)=>`<tr><td>${k}</td>${ps.map(id=>`<td class="n">${f(res.bd[id],id)}</td>`).join('')}</tr>`;
   return`<div class="tw"><table><thead><tr><th>Final score</th>${ps.map(id=>`<th class="n">${esc(pname(id))}</th>`).join('')}</tr></thead><tbody>
   ${row('Hand points',b=>b.hand)}
-  ${row(`Box bonus (${r.box} per hand won)`,b=>`${b.box}<div class="note">${b.boxes} hand${b.boxes===1?'':'s'}</div>`)}
-  ${res.shutout?row('Shutout, doubled',b=>b.shut?'×2':'—'):''}
+  ${row('Hands won',b=>b.boxes)}
   ${row('<b>Total</b>',(b,id)=>`<b>${res.final[id]}</b>`)}
   ${ps.length>2?row('Finish',(b,id)=>ord(res.order.indexOf(id)+1)):''}
   </tbody></table></div><p class="note">${esc(pname(res.winner))} wins by ${res.margin}${ps.length>2?' over second place':''}${res.shutout?' — a shutout':''}${res.early?`. Game ended early, before anyone reached ${r.target}`:''}.</p>`;
@@ -505,8 +503,8 @@ function endGamePanel(g){
   const chips=tied.length>1?`<p style="margin:0 0 8px">${list(names(tied))} are tied on ${top}. Who wins?</p><div class="chips" style="margin-bottom:10px">${tied.map(id=>`<button class="chip" data-act="endpick" data-v="${esc(id)}" aria-pressed="${pick===id}">${esc(pname(id))}</button>`).join('')}</div>`:'';
   let prev='';
   if(pick){const d=gameData(g);d.earlyWinner=pick;const res=result(d);
-    prev=`<p style="margin:0 0 10px"><b>${esc(pname(pick))}</b> wins with ${res.final[pick]} after bonuses${res.shutout?' (a shutout, doubled)':''}. Final: ${res.order.map(id=>`${esc(pname(id))} ${res.final[id]}`).join(' · ')}.</p>`}
-  return`<div class="confirm"><p style="margin:0 0 10px">End the game now? The leader wins, and box and shutout bonuses are added as usual. It counts in everyone’s stats.</p>${chips}${prev}<div class="row"><button class="btn gold sm" data-act="endgame"${pick?'':' disabled'}>End game</button><button class="btn ghost sm" data-act="cancel">Keep playing</button></div></div>`;
+    prev=`<p style="margin:0 0 10px"><b>${esc(pname(pick))}</b> wins with ${res.final[pick]}. Final: ${res.order.map(id=>`${esc(pname(id))} ${res.final[id]}`).join(' · ')}.</p>`}
+  return`<div class="confirm"><p style="margin:0 0 10px">End the game now? The player with the most points wins. It counts in everyone’s stats.</p>${chips}${prev}<div class="row"><button class="btn gold sm" data-act="endgame"${pick?'':' disabled'}>End game</button><button class="btn ghost sm" data-act="cancel">Keep playing</button></div></div>`;
 }
 function viewPlay(){
   const g=activeGame();
@@ -536,9 +534,9 @@ function viewPlay(){
   <div><h3>Who’s playing? Tap in seating order — 2 to 4 players.</h3><div class="chips">${chips}</div></div>
   <div><h3>Play to</h3><div class="row">${[100,150,200,250,500].map(v=>`<button class="chip" data-act="tgt" data-v="${v}" aria-pressed="${String(r.target)===String(v)}">${v}</button>`).join('')}<input id="rule-target" data-rule="target" inputmode="numeric" aria-label="Custom points to play to" placeholder="Other" value="${esc(r.target)}" style="width:110px"></div></div>
   <form id="qa-form" class="row"><input id="qa-name" data-in="qa" placeholder="Add a new player" maxlength="40" value="${esc(S.qa)}" style="flex:1 1 180px"><button class="btn ghost sm" type="submit">Add</button></form>
-  <details${n.showRules?' open':''} id="rules-d"><summary>House rules: gin ${esc(r.gin)}, undercut ${esc(r.under)}, box ${esc(r.box)}${r.shutout?', shutouts double':''}</summary>
-  <div class="grid3" style="margin-top:10px">${rule('gin','Gin bonus')}${rule('big','Big gin bonus')}${rule('under','Undercut bonus')}${rule('box','Box bonus per hand')}</div>
-  <div class="row" style="margin-top:10px"><button class="chip" data-act="shut" aria-pressed="${!!r.shutout}">Shutout doubles the winner’s score</button><button class="btn ghost sm" data-act="resetrules">Standard rules</button></div>
+  <details${n.showRules?' open':''} id="rules-d"><summary>House rules: gin ${esc(r.gin)}, undercut ${esc(r.under)}</summary>
+  <div class="grid3" style="margin-top:10px">${rule('gin','Gin bonus')}${rule('big','Big gin bonus')}${rule('under','Undercut bonus')}</div>
+  <div class="row" style="margin-top:10px"><button class="btn ghost sm" data-act="resetrules">Standard rules</button></div>
   <p class="note">With three or four in a hand, a knock is scored against each opponent separately and anyone who undercuts gets the undercut bonus. Gin and big gin bonuses count once per hand, plus every opponent’s deadwood.</p></details>
   <div class="row"><button class="btn gold" data-act="start">Deal${n.sel.length>=2?` (${n.sel.length} players)`:''}</button><span class="note" id="ng-err"></span></div></section>
   <p class="note">${ps.length} players · ${doneGames().length} game${doneGames().length===1?'':'s'} on record.</p></div>`;
@@ -654,7 +652,6 @@ function viewProfile(id){
     ${T('Longest game',s.longGame?s.longGame.v:D,s.longGame?'hands':'')}
     ${T('Avg game time',s.timed?fmtDur(s.timeMs/s.timed):D,s.fastGame?`fastest win ${fmtDur(s.fastGame.v)}`:'')}
     ${T('Time at the table',s.timed?fmtDur(s.timeMs):D,'')}
-    ${T('Shutouts given',s.shutGiven,`suffered ${s.shutTaken}`)}
     ${T('Career points',s.pts.toLocaleString(),'')}
     ${T('Two-player games',s.duoG?Math.round(s.duoW/s.duoG*100)+'%':D,s.duoG?`${s.duoW} of ${s.duoG} won`:'')}
     ${T('Three+ player games',s.multiG?Math.round(s.multiW/s.multiG*100)+'%':D,s.multiG?`${s.multiW} of ${s.multiG} won`:'')}
@@ -806,9 +803,9 @@ document.addEventListener('click',e=>{
   if(a==='start'){const n=S.ng,err=$('ng-err');
     const sel=n.sel.filter(id=>P(id));
     if(sel.length<2){err.textContent='Choose at least two players.';return}
-    const r={};for(const k of['target','gin','big','under','box']){if(!isInt(n.rules[k])){err.textContent='House rules must be whole numbers.';S.ng.showRules=true;render();return}r[k]=+n.rules[k]}
+    const r={};for(const k of['target','gin','big','under']){if(!isInt(n.rules[k])){err.textContent='House rules must be whole numbers.';S.ng.showRules=true;render();return}r[k]=+n.rules[k]}
     if(r.target<1){err.textContent='Play to at least 1 point.';return}
-    r.shutout=!!n.rules.shutout;try{localStorage.setItem('gin-rules',JSON.stringify(r))}catch(x){}
+    try{localStorage.setItem('gin-rules',JSON.stringify(r))}catch(x){}
     startGame(sel,r);return}
   if(a==='tgt'){S.ng.rules.target=v;render();return}
   if(a==='tgtedit'){const g=activeGame();if(g){S.tgtEdit=String(g.rules.target);S.msg='';render()}return}
