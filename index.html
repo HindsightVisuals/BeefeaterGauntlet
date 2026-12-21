@@ -151,7 +151,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--mut);min-height:32px;
 <script>
 {
 /* ---------- pure scoring (no DOM) ---------- */
-const RULES={target:100,gin:25,big:31,under:25,box:25,game:100,shutout:true};
+const RULES={target:100,gin:25,big:31,under:25,box:25,shutout:true};
 const isInt=v=>/^\d+$/.test(String(v??'').trim());
 /* hand: {in:[ids], by:id|null, type, kd, od:{id:n}, pts:{id:n}, undercut:[ids]} */
 function calcHand(inIds,by,type,kd,od,r,pick){
@@ -210,7 +210,7 @@ function result(g){
   const last=(g.hands||[])[g.hands.length-1]||{};
   over.sort((x,y)=>t.pts[y]-t.pts[x]||(y===last.by)-(x===last.by)||g.players.indexOf(x)-g.players.indexOf(y));
   const w=over[0],fin={},bd={};
-  for(const id of g.players){const box=t.won[id]*r.box,gb=id===w?r.game:0;bd[id]={hand:t.pts[id],boxes:t.won[id],box,game:gb,shut:false};fin[id]=t.pts[id]+box+gb}
+  for(const id of g.players){const box=t.won[id]*r.box;bd[id]={hand:t.pts[id],boxes:t.won[id],box,shut:false};fin[id]=t.pts[id]+box}
   const others=g.players.filter(id=>id!==w);
   const shut=!!r.shutout&&others.every(id=>t.won[id]===0);
   if(shut){fin[w]*=2;bd[w].shut=true}
@@ -219,7 +219,7 @@ function result(g){
 }
 /* convert games saved by the 2-player version */
 function norm(g){
-  if(Array.isArray(g.players))return g;
+  if(Array.isArray(g.players)){if(g.status==='done'&&g.result&&g.result.bd&&Object.values(g.result.bd).some(b=>b&&b.game)){const n={...g};const r=result(n);if(r)n.result=r;return n}return g}
   const ids={a:g.a,b:g.b},n={...g,players:[g.a,g.b]};delete n.a;delete n.b;
   n.hands=(g.hands||[]).map(h=>{
     if(h.type==='draw'||!h.by)return{in:[g.a,g.b],by:null,type:'draw',kd:null,od:{},pts:{},undercut:[],at:h.at};
@@ -333,7 +333,7 @@ const curDealer=g=>S.hand.dealer&&g.players.includes(S.hand.dealer)?S.hand.deale
 const S={cur:'',tab:'play',players:{},games:{},mode:'loading',slow:false,err:'',msg:'',
   ng:{sel:[],rules:{...RULES},showRules:false},
   hand:blankHand(),tgtEdit:null,np:{name:'',color:0},profile:'',pe:null,confirm:'',hf:'',open:'',busy:false,qa:''};
-try{const saved=JSON.parse(localStorage.getItem('gin-rules')||'null');if(saved&&typeof saved==='object')S.ng.rules={...RULES,...saved}}catch(e){}
+try{const saved=JSON.parse(localStorage.getItem('gin-rules')||'null');if(saved&&typeof saved==='object')S.ng.rules={...RULES,...saved};delete S.ng.rules.game}catch(e){}
 try{S.cur=localStorage.getItem('gin-cur')||''}catch(e){}
 try{const t=location.hash.slice(1);if(['play','players','history'].includes(t))S.tab=t}catch(e){}
 
@@ -420,7 +420,6 @@ function breakdown(g){
   return`<div class="tw"><table><thead><tr><th>Final score</th>${ps.map(id=>`<th class="n">${esc(pname(id))}</th>`).join('')}</tr></thead><tbody>
   ${row('Hand points',b=>b.hand)}
   ${row(`Box bonus (${r.box} per hand won)`,b=>`${b.box}<div class="note">${b.boxes} hand${b.boxes===1?'':'s'}</div>`)}
-  ${row('Game bonus',b=>b.game||'—')}
   ${res.shutout?row('Shutout, doubled',b=>b.shut?'×2':'—'):''}
   ${row('<b>Total</b>',(b,id)=>`<b>${res.final[id]}</b>`)}
   ${ps.length>2?row('Finish',(b,id)=>ord(res.order.indexOf(id)+1)):''}
@@ -507,7 +506,7 @@ function endGamePanel(g){
   let prev='';
   if(pick){const d=gameData(g);d.earlyWinner=pick;const res=result(d);
     prev=`<p style="margin:0 0 10px"><b>${esc(pname(pick))}</b> wins with ${res.final[pick]} after bonuses${res.shutout?' (a shutout, doubled)':''}. Final: ${res.order.map(id=>`${esc(pname(id))} ${res.final[id]}`).join(' · ')}.</p>`}
-  return`<div class="confirm"><p style="margin:0 0 10px">End the game now? The leader wins, and box, game and shutout bonuses are added as usual. It counts in everyone’s stats.</p>${chips}${prev}<div class="row"><button class="btn gold sm" data-act="endgame"${pick?'':' disabled'}>End game</button><button class="btn ghost sm" data-act="cancel">Keep playing</button></div></div>`;
+  return`<div class="confirm"><p style="margin:0 0 10px">End the game now? The leader wins, and box and shutout bonuses are added as usual. It counts in everyone’s stats.</p>${chips}${prev}<div class="row"><button class="btn gold sm" data-act="endgame"${pick?'':' disabled'}>End game</button><button class="btn ghost sm" data-act="cancel">Keep playing</button></div></div>`;
 }
 function viewPlay(){
   const g=activeGame();
@@ -537,8 +536,8 @@ function viewPlay(){
   <div><h3>Who’s playing? Tap in seating order — 2 to 4 players.</h3><div class="chips">${chips}</div></div>
   <div><h3>Play to</h3><div class="row">${[100,150,200,250,500].map(v=>`<button class="chip" data-act="tgt" data-v="${v}" aria-pressed="${String(r.target)===String(v)}">${v}</button>`).join('')}<input id="rule-target" data-rule="target" inputmode="numeric" aria-label="Custom points to play to" placeholder="Other" value="${esc(r.target)}" style="width:110px"></div></div>
   <form id="qa-form" class="row"><input id="qa-name" data-in="qa" placeholder="Add a new player" maxlength="40" value="${esc(S.qa)}" style="flex:1 1 180px"><button class="btn ghost sm" type="submit">Add</button></form>
-  <details${n.showRules?' open':''} id="rules-d"><summary>House rules: gin ${esc(r.gin)}, undercut ${esc(r.under)}, box ${esc(r.box)}, game ${esc(r.game)}${r.shutout?', shutouts double':''}</summary>
-  <div class="grid3" style="margin-top:10px">${rule('gin','Gin bonus')}${rule('big','Big gin bonus')}${rule('under','Undercut bonus')}${rule('box','Box bonus per hand')}${rule('game','Game bonus')}</div>
+  <details${n.showRules?' open':''} id="rules-d"><summary>House rules: gin ${esc(r.gin)}, undercut ${esc(r.under)}, box ${esc(r.box)}${r.shutout?', shutouts double':''}</summary>
+  <div class="grid3" style="margin-top:10px">${rule('gin','Gin bonus')}${rule('big','Big gin bonus')}${rule('under','Undercut bonus')}${rule('box','Box bonus per hand')}</div>
   <div class="row" style="margin-top:10px"><button class="chip" data-act="shut" aria-pressed="${!!r.shutout}">Shutout doubles the winner’s score</button><button class="btn ghost sm" data-act="resetrules">Standard rules</button></div>
   <p class="note">With three or four in a hand, a knock is scored against each opponent separately and anyone who undercuts gets the undercut bonus. Gin and big gin bonuses count once per hand, plus every opponent’s deadwood.</p></details>
   <div class="row"><button class="btn gold" data-act="start">Deal${n.sel.length>=2?` (${n.sel.length} players)`:''}</button><span class="note" id="ng-err"></span></div></section>
@@ -807,7 +806,7 @@ document.addEventListener('click',e=>{
   if(a==='start'){const n=S.ng,err=$('ng-err');
     const sel=n.sel.filter(id=>P(id));
     if(sel.length<2){err.textContent='Choose at least two players.';return}
-    const r={};for(const k of['target','gin','big','under','box','game']){if(!isInt(n.rules[k])){err.textContent='House rules must be whole numbers.';S.ng.showRules=true;render();return}r[k]=+n.rules[k]}
+    const r={};for(const k of['target','gin','big','under','box']){if(!isInt(n.rules[k])){err.textContent='House rules must be whole numbers.';S.ng.showRules=true;render();return}r[k]=+n.rules[k]}
     if(r.target<1){err.textContent='Play to at least 1 point.';return}
     r.shutout=!!n.rules.shutout;try{localStorage.setItem('gin-rules',JSON.stringify(r))}catch(x){}
     startGame(sel,r);return}
